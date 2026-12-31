@@ -84,6 +84,12 @@
       const v = this.video();
       if (v) { v.volume = x; v.muted = x === 0; } else { this.cmd("setVolume", [Math.round(x * 100)]); this.cmd(x === 0 ? "mute" : "unMute"); }
     }
+    // Sit exactly where the real video sits (same size, same place), so swapping is invisible.
+    place(r) {
+      if (!this.frame || !r) return;
+      const st = this.frame.style;
+      st.left = r.left + "px"; st.top = r.top + "px"; st.width = r.width + "px"; st.height = r.height + "px";
+    }
     show(on) { if (this.frame) this.frame.classList.toggle("adshrink-embed-on", on); }
     fade(on) { if (this.frame) this.frame.classList.toggle("adshrink-embed-fading", !on); }
   }
@@ -163,6 +169,9 @@
       this.log("covering, delay ms", Math.round(this.coverDelay));
       return true;
     }
+
+    // Where the real video is drawn inside the player (the site keeps sizing it during ads).
+    place(r) { if (this.embed && r) this.embed.place(r); }
 
     // Match the viewer's playback speed (1.5x stays 1.5x).
     setRate(r) {

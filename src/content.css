@@ -44,7 +44,8 @@
 /* AdShrink2: the second player that keeps your video going during the ad. */
 .adshrink-embed {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
   width: 100%;
   height: 100%;
   border: 0;
@@ -72,3 +73,5 @@ html.adshrink-standby .ytp-watermark,
 html.adshrink-standby .ytp-large-play-button,
 html.adshrink-standby .ytp-cued-thumbnail-overlay,
 html.adshrink-standby .ytp-spinner { display: none !important; }
+html.adshrink-standby, html.adshrink-standby body { overflow: hidden !important; background: #000 !important; }
+.adshrink-covering.adshrink-in-ad { background: #000 !important; }

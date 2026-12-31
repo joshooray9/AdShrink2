@@ -102,6 +102,7 @@
       if (id && !atEnd) {
         covering = true;
         player.classList.add("adshrink-covering");
+        getContinuer().place(adapter.videoRect && adapter.videoRect(player));
         getContinuer().begin(player, id, t, { muted: saved ? saved.muted : false, volume: saved ? saved.volume : 1, rate: saved ? saved.rate : 1, live })
           .then((ok) => {
             if (!ok && inAd) { covering = false; player && player.classList.remove("adshrink-covering"); applyLook(); }
@@ -154,6 +155,7 @@
 
     // If the viewer pauses or changes the volume during the ad, do the same to the second player.
     if (covering && continuer && v) {
+      if (adapter.videoRect) continuer.place(adapter.videoRect(player)); // follows theater/fullscreen
       if (v.paused !== adPausedByUser) { adPausedByUser = v.paused; continuer.mirrorPause(v.paused); }
       if (saved && Math.abs(v.volume - saved.volume) > 0.01) { saved.volume = v.volume; continuer.mirrorVolume(v.volume); }
     }
@@ -200,6 +202,7 @@
     else {
       // Remember where the viewer is, and keep a paused second player ready.
       const v = adapter.getVideo(player);
+      if (continuer && adapter.videoRect) continuer.place(adapter.videoRect(player));
       const id = canContinue() && adapter.getVideoId();
       if (v && id && v.currentTime > 0 && (!continuer || continuer.state === "idle"))
         lastContent = { id, t: v.currentTime, at: performance.now(), playing: !v.paused, rate: v.playbackRate || 1 };

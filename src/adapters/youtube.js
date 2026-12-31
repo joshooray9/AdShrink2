@@ -64,6 +64,18 @@
       return `${host}/embed/${encodeURIComponent(id)}?${EMBED_PARAMS}&origin=${encodeURIComponent(o.origin)}`;
     },
     embedVideo: (doc) => doc.querySelector("video.html5-main-video, video"),
+    // Where the player draws the video, in px inside the player. YouTube keeps setting this
+    // as inline style on the <video> (also during ads, under AdShrink's own CSS), so it's the
+    // layout your video would have right now.
+    videoRect: (player) => {
+      const v = player && player.querySelector("video.html5-main-video, video");
+      if (!v) return null;
+      const px = (x) => (x && /px$/.test(x) ? parseFloat(x) : NaN);
+      const r = { left: px(v.style.left), top: px(v.style.top), width: px(v.style.width), height: px(v.style.height) };
+      if ([r.left, r.top, r.width, r.height].every(isFinite) && r.width > 0) return r;
+      const pr = player.getBoundingClientRect();
+      return { left: 0, top: 0, width: pr.width, height: pr.height };
+    },
     // True inside the standby embed that AdShrink2 made (so it doesn't start its own).
     isOurEmbed: () => /[?&]adshrink=standby\b/.test(location.search)
   };
