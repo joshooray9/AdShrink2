@@ -1,0 +1,73 @@
+/* AdShrink: shrinks the ad video into a corner of the player. */
+/* Sites size the video element with inline styles (and it often doesn't fill the player),
+   so instead of scaling it we place it ourselves: a fixed share of the player's width,
+   pinned to the chosen corner and clear of the player's control bar. */
+.adshrink-active .html5-video-container {
+  position: absolute !important;
+  inset: 0 !important;
+}
+.adshrink-active video {
+  position: absolute !important;
+  width: calc(var(--adshrink-scale, 0.28) * 100%) !important;
+  height: auto !important;
+  aspect-ratio: 16 / 9;
+  object-fit: contain !important;
+  background: #000 !important;
+  left: var(--adshrink-left, auto) !important;
+  right: var(--adshrink-right, 16px) !important;
+  top: var(--adshrink-top, auto) !important;
+  bottom: var(--adshrink-bottom, 72px) !important;
+  transform: none !important;
+  border-radius: 12px !important;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55) !important;
+  z-index: 20 !important;
+}
+.adshrink-in-ad {
+  background: #0d0f14 !important;
+}
+.adshrink-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 70;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(13, 15, 20, 0.86);
+  color: #fff;
+  font: 600 13px/1.3 system-ui, sans-serif;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .adshrink-active video { transition: none !important; }
+}
+
+/* AdShrink2: the second player that keeps your video going during the ad. */
+.adshrink-embed {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  z-index: 15;           /* above the real video, below the shrunk ad (20) and YouTube's controls */
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  background: #000;
+  transition: opacity 0.2s linear;
+}
+.adshrink-embed.adshrink-embed-on { visibility: visible; opacity: 1; }
+.adshrink-embed.adshrink-embed-on.adshrink-embed-fading { opacity: 0; }
+/* While covering, hide YouTube's ad text overlays except the Skip button area. */
+.adshrink-covering .ytp-ad-player-overlay-layout__player-card-container,
+.adshrink-covering .ytp-ad-player-overlay-instream-info,
+.adshrink-covering .ytp-ad-visit-advertiser-button { opacity: 0.35; }
+/* Inside our own standby embed: hide all player chrome so it looks like the real video. */
+html.adshrink-standby .ytp-chrome-top,
+html.adshrink-standby .ytp-chrome-bottom,
+html.adshrink-standby .ytp-gradient-top,
+html.adshrink-standby .ytp-gradient-bottom,
+html.adshrink-standby .ytp-pause-overlay,
+html.adshrink-standby .ytp-watermark,
+html.adshrink-standby .ytp-large-play-button,
+html.adshrink-standby .ytp-cued-thumbnail-overlay,
+html.adshrink-standby .ytp-spinner { display: none !important; }

@@ -1,0 +1,227 @@
+// AdShrink2 engine: watches the page's player. While an ad plays it shrinks the ad into a
+// corner, mutes it and clicks Skip when allowed, and (Keep watching) shows your video from
+// where you were in a second player, then hands back to the real player when the ad ends.
+(function () {
+  if (window.__adshrinkLoaded) return;
+  window.__adshrinkLoaded = true;
+
+  const S = window.AdShrinkSettings;
+  const adapter = (window.AdShrinkAdapters || []).find((a) => a.matches(location.hostname));
+  if (!adapter || !S) return;
+
+  const isTop = window.top === window;
+  const ourEmbed = adapter.isOurEmbed && adapter.isOurEmbed();
+  if (ourEmbed) document.documentElement.classList.add("adshrink-standby");
+
+  const SCALE = { small: 0.28, medium: 0.42 };
+  // Where the shrunk ad sits: 16px from the side, and clear of the control bar at the bottom.
+  const SIDE = "16px", TOP = "16px", BOTTOM = "72px";
+  const CORNER = {
+    "bottom-right": { left: "auto", right: SIDE, top: "auto", bottom: BOTTOM },
+    "bottom-left": { left: SIDE, right: "auto", top: "auto", bottom: BOTTOM },
+    "top-right": { left: "auto", right: SIDE, top: TOP, bottom: "auto" },
+    "top-left": { left: SIDE, right: "auto", top: TOP, bottom: "auto" }
+  };
+
+  let cfg = Object.assign({}, S.DEFAULTS);
+  let inAd = false, adStart = 0, skippedThisAd = false;
+  let saved = null;      // the viewer's own mute/volume/speed, restored after the ad
+  let player = null, badge = null, lastSkipTry = 0;
+  let skipAskedAt = 0, adSrc = null; // per ad (resets for back-to-back ads like "2 of 2")
+  let lastContent = null; // { id, t } where the viewer was in the real video
+  let continuer = null, covering = false, adPausedByUser = false;
+
+  // Keep watching only runs on the top page (never inside our own embed) on sites that support it.
+  const canContinue = () => isTop && !ourEmbed && cfg.keepWatching && !!adapter.embedUrl && !!window.AdShrinkContinue;
+  function getContinuer() {
+    if (!continuer) continuer = new window.AdShrinkContinue(adapter, { source: cfg.embedSource, debug: !!window.__adshrinkDebug });
+    continuer.opts.source = cfg.embedSource;
+    return continuer;
+  }
+
+  S.load().then((v) => { cfg = v; });
+  S.onChange((changes) => {
+    for (const k in changes) cfg[k] = changes[k].newValue;
+    if (inAd) applyLook();
+    if (!cfg.enabled && inAd) exitAd();
+  });
+
+  // Press a button the way a mouse does: pointer and mouse events, then click.
+  function press(btn) {
+    const r = btn.getBoundingClientRect();
+    const o = { bubbles: true, cancelable: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 };
+    try { btn.dispatchEvent(new PointerEvent("pointerdown", o)); } catch (e) {}
+    btn.dispatchEvent(new MouseEvent("mousedown", o));
+    try { btn.dispatchEvent(new PointerEvent("pointerup", o)); } catch (e) {}
+    btn.dispatchEvent(new MouseEvent("mouseup", o));
+    btn.dispatchEvent(new MouseEvent("click", o));
+  }
+
+  function makeBadge() {
+    const b = document.createElement("div");
+    b.className = "adshrink-badge";
+    b.setAttribute("role", "status");
+    b.textContent = "AdShrink: ad shrunk";
+    return b;
+  }
+
+  function applyLook() {
+    if (!player) return;
+    player.classList.toggle("adshrink-active", !!cfg.shrink);
+    player.style.setProperty("--adshrink-scale", String(SCALE[cfg.size] || SCALE.small));
+    const c = CORNER[cfg.corner] || CORNER["bottom-right"];
+    for (const k in c) player.style.setProperty("--adshrink-" + k, c[k]);
+    const v = adapter.getVideo(player);
+    if (v) v.muted = !!(cfg.mute || cfg.music || covering);
+    const music = cfg.music && !covering;
+    if (music) window.AdShrinkMusic && window.AdShrinkMusic.start();
+    else window.AdShrinkMusic && window.AdShrinkMusic.stop();
+  }
+
+  function enterAd() {
+    inAd = true; adStart = Date.now(); skippedThisAd = false; skipAskedAt = 0; adSrc = null; adPausedByUser = false;
+    const v = adapter.getVideo(player);
+    // Only remember the viewer's settings once per ad break (back-to-back ads keep the original).
+    if (!saved && v) saved = { muted: v.muted, rate: v.playbackRate || 1, volume: v.volume };
+    if (!badge) badge = makeBadge();
+    player.appendChild(badge);
+    player.classList.add("adshrink-in-ad");
+
+    covering = false;
+    if (canContinue()) {
+      const id = adapter.getVideoId();
+      // Mid-roll: where the viewer was. Pre-roll: the start of the video (or the link's &t=).
+      // (Pushed forward by the time since we last looked, if it was playing.)
+      const t = lastContent && lastContent.id === id
+        ? lastContent.t + (lastContent.playing ? Math.min(0.1, (performance.now() - lastContent.at) / 1000) * lastContent.rate : 0)
+        : adapter.getStartTime();
+      if (id) {
+        covering = true;
+        player.classList.add("adshrink-covering");
+        getContinuer().begin(player, id, t, { muted: saved ? saved.muted : false, volume: saved ? saved.volume : 1 })
+          .then((ok) => {
+            if (!ok && inAd) { covering = false; player && player.classList.remove("adshrink-covering"); applyLook(); }
+          });
+      }
+    }
+    applyLook();
+  }
+
+  function exitAd() {
+    inAd = false;
+    const secs = Math.round((Date.now() - adStart) / 1000);
+    const wasCovering = covering;
+    covering = false;
+    if (player) {
+      player.classList.remove("adshrink-active", "adshrink-in-ad");
+      const v = adapter.getVideo(player);
+      if (v && saved) {
+        v.playbackRate = saved.rate;
+        // When the second player is showing, it hands the sound back itself after lining up.
+        if (!wasCovering) v.muted = saved.muted;
+      }
+    }
+    if (wasCovering && continuer) {
+      const p = player;
+      continuer.handoff(() => {
+        const pl = adapter.getPlayer();
+        return pl && !adapter.isAdPlaying(pl) ? adapter.getVideo(pl) : null;
+      }).then(() => { p && p.classList.remove("adshrink-covering"); });
+    } else if (player) {
+      player.classList.remove("adshrink-covering");
+    }
+    saved = null;
+    badge && badge.remove();
+    window.AdShrinkMusic && window.AdShrinkMusic.stop();
+    S.loadStats().then((st) => S.saveStats({
+      adsShrunk: st.adsShrunk + 1,
+      adsSkipped: st.adsSkipped + (skippedThisAd ? 1 : 0),
+      secondsShrunk: st.secondsShrunk + secs
+    }));
+  }
+
+  function duringAd() {
+    const v = adapter.getVideo(player);
+    // Sites sometimes unmute on their own; hold the mute while the ad runs.
+    if (v && (cfg.mute || cfg.music || covering) && !v.muted) v.muted = true;
+
+    // A new ad in the same break ("2 of 2") loads a new video source: start over for it.
+    if (v && v.currentSrc && v.currentSrc !== adSrc) { adSrc = v.currentSrc; skipAskedAt = 0; }
+
+    // If the viewer pauses during the ad, pause the second player too.
+    if (covering && continuer && v) {
+      if (v.paused !== adPausedByUser) { adPausedByUser = v.paused; continuer.mirrorPause(v.paused); }
+    }
+
+    const now = Date.now();
+    if (cfg.autoSkip && now - lastSkipTry > 400) {
+      lastSkipTry = now;
+      const btn = adapter.findSkipButton(player);
+      if (btn) {
+        press(btn);
+        if (!skipAskedAt) skipAskedAt = now;
+        skippedThisAd = true;
+        // Sites can ignore clicks that don't come from a real mouse. If the ad is still
+        // playing shortly after Skip became available, jump the ad to its end instead.
+        // Only while a Skip button is showing, so the real video is never touched.
+        if (now - skipAskedAt > 600 && v && isFinite(v.duration) && v.duration > 0) {
+          v.currentTime = Math.max(0, v.duration - 0.05);
+        }
+      }
+    }
+    if (v && cfg.fastForward && !skipAskedAt && v.playbackRate < 16) v.playbackRate = 16;
+
+    if (badge) {
+      const s = Math.round((now - adStart) / 1000);
+      badge.textContent = covering ? "AdShrink2: ad shrunk · your video keeps playing"
+        : skipAskedAt ? "AdShrink: skipping ad…"
+        : `AdShrink: ad shrunk · ${s}s` + (cfg.autoSkip ? " · will skip when allowed" : "");
+    }
+  }
+
+  function tick() {
+    if (!cfg.enabled) return;
+    const p = adapter.getPlayer();
+    if (p !== player) {
+      // The page swapped players (navigation in a single-page app).
+      if (inAd) exitAd();
+      player = p;
+    }
+    if (!player) return;
+    const ad = adapter.isAdPlaying(player);
+    if (ad && !inAd) enterAd();
+    else if (!ad && inAd) exitAd();
+    if (inAd) duringAd();
+    else {
+      // Remember where the viewer is, and keep a paused second player ready.
+      const v = adapter.getVideo(player);
+      const id = canContinue() && adapter.getVideoId();
+      if (v && id && v.currentTime > 0 && (!continuer || continuer.state === "idle"))
+        lastContent = { id, t: v.currentTime, at: performance.now(), playing: !v.paused, rate: v.playbackRate || 1 };
+      if (id && cfg.warmStandby) {
+        const c = getContinuer();
+        c.standby(player, id);
+        if (cfg.prime && v && !v.paused && v.currentTime > 2) c.prime(v.currentTime);
+      }
+    }
+  }
+
+  setInterval(tick, 250);
+  // Track the viewer's spot in the real video closely (every 50ms), so a mid-roll ad
+  // resumes them at the exact moment it interrupted.
+  setInterval(() => {
+    if (inAd || !player || !canContinue()) return;
+    const v = adapter.getVideo(player), id = adapter.getVideoId();
+    if (v && id && v.currentTime > 0 && !adapter.isAdPlaying(player) && (!continuer || continuer.state === "idle"))
+      lastContent = { id, t: v.currentTime, at: performance.now(), playing: !v.paused && v.readyState >= 3, rate: v.playbackRate || 1 };
+  }, 50);
+  // React the instant an ad starts or ends (the class on the player changes), not on the next tick,
+  // so not even a fraction of a second of the ad is heard.
+  let watched = null;
+  const mo = new MutationObserver(() => tick());
+  setInterval(() => {
+    const p = adapter.getPlayer();
+    if (p && p !== watched) { mo.disconnect(); mo.observe(p, { attributes: true, attributeFilter: ["class"] }); watched = p; tick(); }
+  }, 100);
+  window.__adshrinkTick = tick; // used by the test page
+})();

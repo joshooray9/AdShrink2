@@ -1,0 +1,35 @@
+<!DOCTYPE html><html><head><title>mock youtube</title>
+<style>
+body{margin:0;background:#0f0f0f}
+#movie_player{position:relative;width:1280px;height:540px;background:#000;overflow:hidden}
+.html5-video-container{position:relative}
+video{position:absolute}
+.ytp-skip-ad-button{position:absolute;right:16px;bottom:80px;z-index:60;padding:8px 14px}
+</style></head>
+<body>
+<!-- Like real YouTube: the video is sized and offset with inline styles and doesn't fill the player. -->
+<div id="movie_player" class="html5-video-player">
+  <div class="html5-video-container"><video class="html5-main-video" style="left:200px;top:0;width:880px;height:495px" playsinline></video></div>
+</div>
+<script>
+const p=document.getElementById('movie_player'),v=p.querySelector('video');
+window.log=[];const t0=Date.now();const L=m=>log.push([m,Date.now()-t0]);
+const ADS=['/ad.webm?ad=1','/ad.webm?ad=2'];let n=0,skipBtn=null;
+function startAd(i){
+  v.src=ADS[i];v.play().catch(()=>{});L('ad'+(i+1)+' start');
+  clearTimeout(window._sk);skipBtn&&skipBtn.remove();
+  window._sk=setTimeout(()=>{
+    skipBtn=document.createElement('button');skipBtn.className='ytp-skip-ad-button';skipBtn.textContent='Skip';
+    // Like real YouTube: clicks that don't come from a real mouse are ignored.
+    skipBtn.addEventListener('click',e=>{if(!e.isTrusted){L('untrusted click ignored');return}});
+    p.appendChild(skipBtn);L('skip shown');
+  },1500);
+}
+v.addEventListener('ended',()=>{
+  if(!p.classList.contains('ad-showing'))return;
+  L('ad'+(n+1)+' ended');skipBtn&&skipBtn.remove();skipBtn=null;n++;
+  if(n<ADS.length)startAd(n);else{p.classList.remove('ad-showing');v.src='/ad.webm?main=1';v.play().catch(()=>{});L('main video');}
+});
+v.muted=false;
+setTimeout(()=>{p.classList.add('ad-showing');startAd(0)},500);
+</script></body></html>

@@ -1,0 +1,28 @@
+<!DOCTYPE html><html><head><title>mock youtube embed</title>
+<style>html,body{margin:0;height:100%;background:#000}#movie_player{position:absolute;inset:0}video{width:100%;height:100%}
+.ytp-large-play-button{position:absolute;left:45%;top:40%;width:68px;height:48px;background:red;border-radius:12px}</style></head>
+<body><div id="movie_player" class="html5-video-player"><div class="html5-video-container"><video class="html5-main-video" playsinline></video></div><div class="ytp-large-play-button"></div></div>
+<script>
+// Minimal stand-in for YouTube's embedded player and its postMessage ("widget") API.
+const id=location.pathname.split('/').pop(),v=document.querySelector('video');
+let parentId=null,loaded=false;
+const send=o=>parent.postMessage(JSON.stringify(Object.assign({id:parentId,channel:'widget'},o)),'*');
+const state=()=>v.ended?0:(v.paused?(loaded?2:5):(v.readyState<3?3:1));
+function ensure(){if(!loaded){loaded=true;v.src='/content.webm';}}
+addEventListener('message',e=>{
+  let d;try{d=JSON.parse(e.data)}catch(x){return}
+  if(d.event==='listening'){parentId=d.id;
+    if(id==='noembed'){send({event:'onError',info:150});return}
+    send({event:'initialDelivery',info:{playerState:5,currentTime:0}});send({event:'onReady'});return}
+  if(d.event!=='command')return;
+  const a=d.args||[];
+  switch(d.func){
+    case 'seekTo':ensure();const go=()=>{v.currentTime=a[0]};v.readyState>0?go():v.addEventListener('loadedmetadata',go,{once:true});break;
+    case 'playVideo':ensure();v.play().catch(()=>{});break;
+    case 'pauseVideo':v.pause();break;
+    case 'setVolume':v.volume=Math.max(0,Math.min(1,a[0]/100));break;
+    case 'mute':v.muted=true;break;case 'unMute':v.muted=false;break;
+  }
+});
+setInterval(()=>{if(parentId!==null&&id!=='noembed')send({event:'infoDelivery',info:{currentTime:v.currentTime,playerState:state()}})},250);
+</script></body></html>

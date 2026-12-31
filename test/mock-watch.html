@@ -1,0 +1,47 @@
+<!DOCTYPE html><html><head><title>mock youtube watch</title>
+<style>
+body{margin:0;background:#0f0f0f;font:14px system-ui;color:#fff}
+#movie_player{position:relative;width:1280px;height:540px;background:#000;overflow:hidden}
+.html5-video-container{position:relative}
+video.html5-main-video{position:absolute}
+.ytp-skip-ad-button{position:absolute;right:16px;bottom:80px;z-index:60;padding:8px 14px}
+.ytp-chrome-bottom{position:absolute;left:0;right:0;bottom:0;height:48px;z-index:59;background:rgba(0,0,0,.4)}
+</style></head>
+<body>
+<!-- Mimics YouTube's watch page: one <video> plays the content and the ads in turn,
+     the video element doesn't fill the player, ads can come back to back, Skip ignores
+     scripted clicks, and after the ad break the content resumes where it stopped. -->
+<div id="movie_player" class="html5-video-player">
+  <div class="html5-video-container"><video class="html5-main-video" style="left:200px;top:0;width:880px;height:495px" playsinline></video></div>
+  <div class="ytp-chrome-bottom"></div>
+</div>
+<script>
+const q=new URLSearchParams(location.search),SC=q.get('scenario')||'midroll';
+const p=document.getElementById('movie_player'),v=p.querySelector('video');
+window.log=[];const t0=0;const L=(m,x)=>log.push([m,Math.round(performance.now()-t0),x]);
+const nAds=+(q.get('ads')||2),skippable=q.get('skip')!=='0',midAt=+(q.get('mid')||4);
+let resumeAt=0,adN=0,skipBtn=null,inBreak=false;
+function startBreak(){inBreak=true;resumeAt=v.currentTime;L('break start',+resumeAt.toFixed(2));p.classList.add('ad-showing');adN=0;startAd();}
+function startAd(){
+  v.src='/ad.webm?ad='+(adN+1);v.play().catch(()=>{});L('ad'+(adN+1)+' start');
+  clearTimeout(window._sk);skipBtn&&skipBtn.remove();skipBtn=null;
+  if(skippable)window._sk=setTimeout(()=>{
+    skipBtn=document.createElement('button');skipBtn.className='ytp-skip-ad-button';skipBtn.textContent='Skip';
+    skipBtn.addEventListener('click',e=>{if(!e.isTrusted)L('untrusted click ignored')});
+    p.appendChild(skipBtn);},1500);
+}
+function endBreak(){
+  inBreak=false;skipBtn&&skipBtn.remove();p.classList.remove('ad-showing');
+  v.src='/content.webm';L('content resumes',+resumeAt.toFixed(2));
+  v.addEventListener('loadedmetadata',function f(){v.removeEventListener('loadedmetadata',f);v.currentTime=resumeAt;v.play().catch(()=>{});});
+}
+v.addEventListener('ended',()=>{
+  if(!inBreak)return;L('ad'+(adN+1)+' ended');adN++;
+  if(adN<nAds)startAd();else endBreak();
+});
+let midDone=false;
+v.addEventListener('timeupdate',()=>{if(!inBreak&&!midDone&&SC!=='preroll'&&v.currentTime>=midAt){midDone=true;startBreak();}});
+v.muted=false;v.volume=0.8;
+if(SC==='preroll'){setTimeout(()=>{resumeAt=0;startBreak();},800);}
+else{v.src='/content.webm';v.play().catch(()=>{});}
+</script></body></html>

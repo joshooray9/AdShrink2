@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AdShrink</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header>
+  <img src="../icons/icon48.png" alt="" width="28" height="28">
+  <h1>AdShrink</h1>
+  <label class="switch main"><input type="checkbox" id="enabled"><span></span><b class="sr">On</b></label>
+</header>
+
+<section class="stats">
+  <div><strong id="adsShrunk">0</strong>ads shrunk</div>
+  <div><strong id="adsSkipped">0</strong>auto-skipped</div>
+  <div><strong id="minutes">0</strong>min of ads tamed</div>
+</section>
+
+<section class="opts">
+  <label class="row"><span>Shrink ad into the corner</span><span class="switch"><input type="checkbox" id="shrink"><span></span></span></label>
+  <div class="row two">
+    <label>Size
+      <select id="size"><option value="small">Small</option><option value="medium">Medium</option></select>
+    </label>
+    <label>Corner
+      <select id="corner">
+        <option value="bottom-right">Bottom right</option>
+        <option value="bottom-left">Bottom left</option>
+        <option value="top-right">Top right</option>
+        <option value="top-left">Top left</option>
+      </select>
+    </label>
+  </div>
+  <label class="row"><span>Mute the ad</span><span class="switch"><input type="checkbox" id="mute"><span></span></span></label>
+  <label class="row"><span>Play calm music instead</span><span class="switch"><input type="checkbox" id="music"><span></span></span></label>
+  <label class="row"><span>Click "Skip" automatically</span><span class="switch"><input type="checkbox" id="autoSkip"><span></span></span></label>
+  <label class="row"><span>Fast-forward ads that can't be skipped</span><span class="switch"><input type="checkbox" id="fastForward"><span></span></span></label>
+</section>
+
+<footer>Works on YouTube today. More sites are coming.</footer>
+<script src="settings.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

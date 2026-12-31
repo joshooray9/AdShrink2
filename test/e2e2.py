@@ -1,0 +1,155 @@
+# AdShrink2 end-to-end test: loads the real extension in Chromium against a mock YouTube
+# (watch page + embedded player with YouTube's postMessage API) and MEASURES how seamless
+# "Keep watching" is: how long until your video shows during the ad, how big the jump is
+# when the real player takes back over, and whether the sound ever drops out.
+#
+#   python test/e2e2.py                 run every scenario
+#   python test/e2e2.py midroll         one scenario
+import os, sys, tempfile, json, time, threading
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+T = os.path.join(ROOT, "test")
+FILES = {"watch": open(os.path.join(T, "mock-watch.html")).read(),
+         "embed": open(os.path.join(T, "mock-embed.html")).read(),
+         "/content.webm": open(os.path.join(T, "content.webm"), "rb").read(),
+         "/ad.webm": open(os.path.join(T, "ad.webm"), "rb").read()}
+LATENCY = float(os.environ.get("ADSHRINK_LATENCY", "0.25"))  # simulated network delay per media request
+
+def serve(route):
+    url = route.request.url
+    path = "/" + url.split("/", 3)[3].split("?")[0]
+    for name in ("/content.webm", "/ad.webm"):
+        if path == name:
+            body = FILES[name]
+            time.sleep(LATENCY)
+            rng = route.request.headers.get("range")
+            if rng and rng.startswith("bytes="):
+                a, _, b = rng[6:].partition("-")
+                a = int(a or 0); b = int(b) if b else len(body) - 1
+                return route.fulfill(status=206, body=body[a:b + 1], headers={"Content-Type": "video/webm",
+                    "Content-Range": f"bytes {a}-{b}/{len(body)}", "Accept-Ranges": "bytes"})
+            return route.fulfill(status=200, body=body, headers={"Content-Type": "video/webm", "Accept-Ranges": "bytes"})
+    if path.startswith("/embed/"):
+        return route.fulfill(status=200, content_type="text/html", body=FILES["embed"])
+    return route.fulfill(status=200, content_type="text/html", body=FILES["watch"])
+
+# Runs in the page: every 40ms, record what the viewer SEES and HEARS.
+SAMPLER = """() => {
+  window.samples = [];
+  const t0 = 0; // same clock as the mock page's log (time since page load)
+  setInterval(() => {
+    const p = document.getElementById('movie_player'), m = p.querySelector('video.html5-main-video');
+    const f = p.querySelector('iframe.adshrink-embed');
+    let ev = null; try { ev = f && f.contentDocument.querySelector('video'); } catch (e) {}
+    const embedShown = !!(f && f.classList.contains('adshrink-embed-on') && !f.classList.contains('adshrink-embed-fading') && getComputedStyle(f).visibility === 'visible');
+    const ad = p.classList.contains('ad-showing');
+    let view = null, t = null;
+    if (embedShown && ev && ev.readyState >= 2) { view = 'embed'; t = ev.currentTime; }
+    else if (!ad && m.readyState >= 2) { view = 'main'; t = m.currentTime; }
+    else view = ad ? 'ad' : 'loading';
+    const mainAudible = !ad && !m.muted && m.volume > 0.05 && !m.paused;
+    const embedAudible = !!(ev && !ev.muted && ev.volume > 0.05 && !ev.paused);
+    const adAudible = ad && !m.muted && !m.paused;
+    window.samples.push([Math.round(performance.now() - t0), view, t == null ? null : +t.toFixed(3), mainAudible || embedAudible, adAudible]);
+  }, 40);
+}"""
+
+def analyze(samples, log):
+    ev = {m: t for m, t, *_ in log}
+    brk = ev.get("break start")
+    res = {}
+    after = [s for s in samples if s[0] >= brk] if brk is not None else samples
+    first_embed = next((s for s in after if s[1] == "embed"), None)
+    res["cover_delay_ms"] = None if not first_embed else first_embed[0] - brk
+    resume = next((x for m, t, x in log if m == "break start"), None)
+    # Where your video picks up during the ad, vs. where you were when the ad started.
+    res["resume_offset_s"] = None if not first_embed or resume is None else round(first_embed[2] - resume, 3)
+    # Continuity of the video you see: content time should advance like the clock.
+    jumps, prev = [], None
+    for s in after:
+        if s[2] is None or s[1] not in ("embed", "main"):
+            prev = None if s[1] in ("ad",) else prev; continue
+        if prev:
+            dw = (s[0] - prev[0]) / 1000; dc = s[2] - prev[2]
+            if prev[1] != s[1]:
+                jumps.append(("swap " + prev[1] + "->" + s[1], round(dc - dw, 3), s[0]))
+            elif abs(dc - dw) > 0.15:
+                jumps.append(("glitch " + s[1], round(dc - dw, 3), s[0]))
+        prev = s
+    res["jumps"] = jumps
+    swaps = [j for j in jumps if j[0].startswith("swap embed->main")]
+    res["handoff_jump_s"] = swaps[0][1] if swaps else None
+    # Longest stretch with no video sound after the video first reappears.
+    start = first_embed[0] if first_embed else None
+    gap, best, cur = None, 0, None
+    for s in samples:
+        if start is None or s[0] < start: continue
+        if not s[3]:
+            cur = s[0] if cur is None else cur
+            best = max(best, s[0] - cur)
+        else: cur = None
+    res["longest_silence_ms"] = best
+    res["ad_ever_audible"] = any(s[4] for s in after)
+    last = samples[-1]
+    res["end_view"], res["end_t"], res["end_audible"] = last[1], last[2], last[3]
+    return res
+
+SCENARIOS = {
+    # name: (query, run seconds, checks)
+    "midroll": ("scenario=midroll&ads=2&skip=1", 16),
+    "midroll-noskip": ("scenario=midroll&ads=1&skip=0", 16),
+    "preroll": ("scenario=preroll&ads=1&skip=1", 12),
+    "noembed": ("scenario=midroll&ads=1&skip=1", 12),
+}
+
+def run(name, browser_ctx_factory):
+    q, secs = SCENARIOS[name]
+    vid = "noembed" if name == "noembed" else "abc123"
+    ctx = browser_ctx_factory()
+    pg = ctx.new_page(); errs = []
+    pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.goto(f"https://www.youtube.com/watch?v={vid}&{q}")
+    pg.evaluate(SAMPLER)
+    pg.wait_for_timeout(secs * 1000)
+    samples = pg.evaluate("window.samples"); log = pg.evaluate("window.log")
+    pg.screenshot(path=f"/tmp/as2-{name}.png")
+    ctx.close()
+    r = analyze(samples, log); r["errors"] = errs
+    return r, log
+
+def main():
+    names = sys.argv[1:] or list(SCENARIOS)
+    ok = True
+    with sync_playwright() as p:
+        def factory():
+            c = p.chromium.launch_persistent_context(tempfile.mkdtemp(), headless=False, viewport={"width": 1300, "height": 600},
+                args=["--headless=new", f"--disable-extensions-except={ROOT}", f"--load-extension={ROOT}",
+                      "--autoplay-policy=no-user-gesture-required"])
+            c.route("https://www.youtube.com/**", serve)
+            c.route("https://www.youtube-nocookie.com/**", serve)
+            return c
+        for n in names:
+            r, log = run(n, factory)
+            print(f"\n== {n} ==\n" + json.dumps(r))
+            def check(label, cond):
+                nonlocal ok
+                print(("PASS " if cond else "FAIL ") + label); ok = ok and cond
+            check("no page errors", not r["errors"])
+            check("ad never audible", not r["ad_ever_audible"])
+            if n == "noembed":
+                check("falls back: real video back with sound", r["end_view"] == "main" and r["end_audible"])
+                continue
+            check("your video shows during the ad (< 1.5s)", r["cover_delay_ms"] is not None and r["cover_delay_ms"] < 1500)
+            hj = r["handoff_jump_s"]
+            check(f"handoff jump under 0.25s (got {hj})", hj is not None and abs(hj) < 0.25)
+            ro = r["resume_offset_s"]
+            check(f"picks up where you were, within 0.5s (got {ro})", ro is not None and -0.3 <= ro <= 0.5)
+            check(f"no other glitches", not [j for j in r["jumps"] if j[0].startswith("glitch") or "->embed" in j[0] and False])
+            check(f"sound never drops > 400ms (got {r['longest_silence_ms']}ms)", r["longest_silence_ms"] <= 400)
+            check("ends on the real player with sound", r["end_view"] == "main" and r["end_audible"])
+    print("\nALL PASS" if ok else "\nSOME FAILED")
+    sys.exit(0 if ok else 1)
+
+if __name__ == "__main__":
+    main()

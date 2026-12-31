@@ -1,0 +1,23 @@
+:root { color-scheme: light dark; --bg: light-dark(#ffffff, #12141a); --ink: light-dark(#111318, #eceef4); --mut: light-dark(#5b6172, #9aa1b3); --line: light-dark(#e3e6ee, #262a36); --acc: #ff3d6e; }
+* { box-sizing: border-box; }
+body { margin: 0; width: 320px; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
+header { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+h1 { font-size: 18px; margin: 0; flex: 1; letter-spacing: -0.01em; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 14px 16px; }
+.stats div { font-size: 12px; color: var(--mut); }
+.stats strong { display: block; font-size: 22px; color: var(--ink); }
+.opts { padding: 0 16px 8px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.row.two { display: grid; grid-template-columns: 1fr 1fr; cursor: default; }
+.row.two label { display: grid; gap: 4px; font-size: 12px; color: var(--mut); }
+select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.switch { position: relative; width: 40px; height: 24px; flex: none; }
+.switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--line); transition: background .15s; pointer-events: none; }
+.switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+.switch input:checked + span { background: var(--acc); }
+.switch input:checked + span::after { transform: translateX(16px); }
+.switch input:focus-visible + span { outline: 2px solid var(--acc); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+footer { padding: 10px 16px 14px; font-size: 12px; color: var(--mut); border-top: 1px solid var(--line); }
+body.off .opts, body.off .stats { opacity: .45; }
