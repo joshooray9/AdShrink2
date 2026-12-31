@@ -201,7 +201,10 @@
       if (id && cfg.warmStandby) {
         const c = getContinuer();
         c.standby(player, id);
-        if (cfg.prime && v && !v.paused && v.currentTime > 2) c.prime(v.currentTime);
+        if (cfg.prime) {
+          if (v && !v.paused && v.currentTime > 2) c.prime(v.currentTime + 0.5);
+          else if (!c.primedAt) c.prime(adapter.getStartTime()); // ready for a pre-roll ad too
+        }
       }
     }
   }

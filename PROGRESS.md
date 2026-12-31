@@ -1,15 +1,21 @@
 # AdShrink2 build log
 
 All times Pacific. Numbers come from `python test/e2e2.py` against the mock YouTube
-(watch page + embedded player with YouTube's postMessage API, 0.25s simulated network delay).
+(watch page + embedded player with YouTube's postMessage API, 0.25s simulated network delay
+per video request unless noted). Real-YouTube numbers still need a test on your PC.
 
 | Time | Milestone |
 |---|---|
 | 2026-12-31 03:21 | Started. Copied AdShrink 0.1.1 as the base. |
-| 03:22 | Probed real YouTube from the cloud: embed iframes load inside youtube.com pages (no security-policy block), but playback is bot-blocked here, so tuning happens on the mock. |
-| 03:26 | Design: a second player (YouTube's own embed of the same video, same origin) shows your video during the ad; the real player is moved to the embed's exact spot when the ad ends, then the two crossfade. |
+| 03:22 | Probed real YouTube from the cloud: embedded players load inside youtube.com pages (no security-policy block), but playback is bot-blocked here, so tuning happens on the mock. |
+| 03:24 | Design picked: a second player (YouTube's own embed of the same video, same origin as the page) shows your video during the ad; when the ad ends the real player is moved to the embed's exact spot, then they crossfade. |
 | 03:28 | First working build. Mid-roll: video back in ~0.5s, handoff jump 0.03s, no silence. |
-| 03:31 | Fixed: a pre-roll ad could be heard for up to 0.25s. Now reacts the instant the player's class changes (MutationObserver). |
-| 03:33 | Added priming: the hidden second player is kept buffered near your spot, so the cover starts instantly. |
-| 03:36 | Fixed: a primed (stale) frame could flash before the seek finished; now shows only once playing at the right spot. Tracks your spot every 50ms. |
-| 03:40 | **Mid-roll: your video keeps playing within 0.02s of the ad starting, resumes within 0.001s of where you were, handoff jump 0.01s, 0ms of silence.** Pre-roll: ~0.9s to cover. Non-embeddable videos fall back to shrink+mute+skip. |
+| 03:30 | Fixed: a pre-roll ad could be heard for up to 0.25s. Now reacts the instant the player's class changes. |
+| 03:31 | Added priming: the hidden second player is kept buffered near your spot, so it starts instantly. |
+| 03:33 | Fixed: a stale frame could flash before the seek finished. Now shows only once playing at the right spot. Tracks your spot every 50ms. |
+| 03:34 | **Mid-roll: your video keeps going 0.02s after the ad starts, within 0.005s of where you were; handoff jump 0.01–0.03s; 0ms of silence.** |
+| 03:35 | Pre-roll sped up from 0.9s to 0.1s (starts at page load and primes at the start of the video). |
+| 03:36 | Embed showing its own ad: priming now plays the embed briefly (hidden, muted), so its ad gets skipped in the background before you need it. Cover time 3.2s → 0.07s. |
+| 03:36 | Compared second players: YouTube embed (same origin) vs privacy embed (youtube-nocookie). Both work; YouTube embed's handoff is tighter (0.01s vs 0.05s) and autoplays with sound more reliably, so it's the default. A hidden second tab was ruled out: it can't be shown inside the page and needs extra permissions. |
+| 03:37 | Slow network (0.8s per request): mid-roll unchanged (0.03s cover, 0.01s handoff). Pre-roll on a cold page slows to ~2s. |
+| 03:38 | Popup: Keep watching, Instant start, and Second player settings. |

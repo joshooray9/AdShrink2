@@ -1,4 +1,14 @@
-# AdShrink roadmap
+# AdShrink2 roadmap
+
+## v0.2: Keep watching (done on the test player)
+- [x] Second player covers the ad from your exact spot, real player takes back over in sync
+- [x] Instant start (warm standby + priming), pre-roll and mid-roll, back-to-back ads
+- [x] Embed's own ads skipped in the background; non-embeddable videos fall back
+- [ ] **Test on real YouTube in Opera GX / Chrome and tune** (needs a person: YouTube blocks cloud browsers)
+- [ ] Theater mode, fullscreen and miniplayer checks on the real site
+- [ ] Match quality: ask the second player for the same resolution as the real one
+
+# Earlier roadmap (from AdShrink)
 
 ## v0.2: harden YouTube
 - [ ] Test on real youtube.com in Opera, Chrome and Firefox. Update selectors in `src/adapters/youtube.js` if needed.

@@ -37,11 +37,15 @@ def serve(route):
 # Runs in the page: every 40ms, record what the viewer SEES and HEARS.
 SAMPLER = """() => {
   window.samples = [];
+  let x = null; // what the embed reports (works even when it's on another origin)
+  addEventListener('message', e => { if (e.data && e.data.adshrinkTest) x = e.data; });
   const t0 = 0; // same clock as the mock page's log (time since page load)
   setInterval(() => {
     const p = document.getElementById('movie_player'), m = p.querySelector('video.html5-main-video');
     const f = p.querySelector('iframe.adshrink-embed');
-    let ev = null; try { ev = f && f.contentDocument.querySelector('video'); } catch (e) {}
+    let ev = null; try { ev = f && f.contentDocument && f.contentDocument.querySelector('video'); } catch (e) {}
+    if (!ev && f && x) ev = { currentTime: x.t, paused: x.paused, muted: x.muted, volume: x.volume, readyState: x.ad ? 0 : x.ready };
+    if (ev && f && x && x.ad) ev = Object.assign({}, ev, { readyState: 0, muted: true });
     const embedShown = !!(f && f.classList.contains('adshrink-embed-on') && !f.classList.contains('adshrink-embed-fading') && getComputedStyle(f).visibility === 'visible');
     const ad = p.classList.contains('ad-showing');
     let view = null, t = null;
@@ -101,12 +105,27 @@ SCENARIOS = {
     "midroll-noskip": ("scenario=midroll&ads=1&skip=0", 16),
     "preroll": ("scenario=preroll&ads=1&skip=1", 12),
     "noembed": ("scenario=midroll&ads=1&skip=1", 12),
+    "embed-has-own-ad": ("scenario=midroll&ads=1&skip=0", 16),
+    "nocookie": ("scenario=midroll&ads=2&skip=1", 16),
 }
+VIDEO = {"noembed": "noembed", "embed-has-own-ad": "embedad"}
+SETTINGS = {"nocookie": {"embedSource": "nocookie"}}
+
+def extension_id(path):
+    # Chrome's id for an unpacked extension: sha256 of its path, first 32 hex digits as a-p.
+    import hashlib
+    h = hashlib.sha256(os.path.realpath(path).encode()).hexdigest()[:32]
+    return "".join(chr(ord("a") + int(c, 16)) for c in h)
 
 def run(name, browser_ctx_factory):
     q, secs = SCENARIOS[name]
-    vid = "noembed" if name == "noembed" else "abc123"
+    vid = VIDEO.get(name, "abc123")
     ctx = browser_ctx_factory()
+    if name in SETTINGS:
+        sp = ctx.new_page()
+        sp.goto(f"chrome-extension://{extension_id(ROOT)}/src/popup.html")
+        sp.evaluate("s => new Promise(r => chrome.storage.sync.set(s, r))", SETTINGS[name])
+        sp.close()
     pg = ctx.new_page(); errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(f"https://www.youtube.com/watch?v={vid}&{q}")

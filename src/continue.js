@@ -111,18 +111,29 @@
 
     usable() { return this.embed && this.embed.frame && !this.embed.err; }
 
-    // Priming: every so often, quietly move the hidden second player to where the viewer is
-    // and pause it there. Its player then has that part of the video buffered, so when an ad
-    // hits it starts almost instantly instead of loading. Costs a few seconds of video data.
-    prime(t) {
+    // Priming: every so often, quietly move the hidden second player to where the viewer is,
+    // play it silently for a moment and pause it there. Its player then has that part of the
+    // video buffered, so when an ad hits it starts almost instantly instead of loading.
+    // Playing (not just seeking) also gets any ad of the embed's own out of the way now,
+    // hidden and muted, instead of when you need it. Costs a few seconds of video data.
+    async prime(t) {
       const e = this.embed;
-      if (this.state !== "idle" || !e || !e.ready || e.err) return;
+      if (this.state !== "idle" || this.priming || !e || !e.ready || e.err) return;
       if (this.primedAt && performance.now() - this.primedAt < (this.opts.primeEvery || 20000)) return;
-      this.primedAt = performance.now();
-      e.setVolume(0);
-      e.cmd("seekTo", [t + 0.5, true]);
-      e.cmd("pauseVideo");
-      setTimeout(() => { if (this.state === "idle") e.cmd("pauseVideo"); }, 600);
+      this.priming = true; this.primedAt = performance.now();
+      try {
+        e.setVolume(0);
+        e.cmd("seekTo", [t, true]);
+        e.cmd("playVideo");
+        const t0 = now();
+        // Wait until it's playing the video itself (any embed ad was skipped by AdShrink inside it).
+        while (this.state === "idle" && now() - t0 < 20000) {
+          if (e.playing() && Math.abs(e.time() - t) < 3) break;
+          if (e.inAd()) e.setVolume(0);
+          await sleep(100);
+        }
+        if (this.state === "idle") { e.cmd("pauseVideo"); e.setVolume(0); }
+      } finally { this.priming = false; }
     }
 
     // An ad started while the viewer was at `t` seconds of the video.
