@@ -19,3 +19,4 @@ per video request unless noted). Real-YouTube numbers still need a test on your 
 | 03:36 | Compared second players: YouTube embed (same origin) vs privacy embed (youtube-nocookie). Both work; YouTube embed's handoff is tighter (0.01s vs 0.05s) and autoplays with sound more reliably, so it's the default. A hidden second tab was ruled out: it can't be shown inside the page and needs extra permissions. |
 | 03:37 | Slow network (0.8s per request): mid-roll unchanged (0.03s cover, 0.01s handoff). Pre-roll on a cold page slows to ~2s. |
 | 03:38 | Popup: Keep watching, Instant start, and Second player settings. |
+| 03:44 | Matches your playback speed (1.5x stays 1.5x through the ad), mirrors volume changes and pausing during the ad, handles live streams (plays at the live edge), skips covering ads after the video has ended. Clicks on your video go to it, never through to the ad. All 7 scenarios pass. |

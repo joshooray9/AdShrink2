@@ -41,7 +41,7 @@ v.addEventListener('ended',()=>{
 });
 let midDone=false;
 v.addEventListener('timeupdate',()=>{if(!inBreak&&!midDone&&SC!=='preroll'&&v.currentTime>=midAt){midDone=true;startBreak();}});
-v.muted=false;v.volume=0.8;
+v.muted=false;v.volume=0.8;const RATE=+(q.get('rate')||1);v.addEventListener('loadedmetadata',()=>{v.playbackRate=RATE});
 if(SC==='preroll'){setTimeout(()=>{resumeAt=0;startBreak();},800);}
 else{v.src='/content.webm';v.play().catch(()=>{});}
 </script></body></html>

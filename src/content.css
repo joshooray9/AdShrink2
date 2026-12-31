@@ -55,7 +55,8 @@
   background: #000;
   transition: opacity 0.2s linear;
 }
-.adshrink-embed.adshrink-embed-on { visibility: visible; opacity: 1; }
+/* Clicks on your video go to the second player (pause/play), never through to the ad. */
+.adshrink-embed.adshrink-embed-on { visibility: visible; opacity: 1; pointer-events: auto; }
 .adshrink-embed.adshrink-embed-on.adshrink-embed-fading { opacity: 0; }
 /* While covering, hide YouTube's ad text overlays except the Skip button area. */
 .adshrink-covering .ytp-ad-player-overlay-layout__player-card-container,

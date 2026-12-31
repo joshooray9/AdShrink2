@@ -59,6 +59,7 @@ SAMPLER = """() => {
   }, 40);
 }"""
 
+RATE = 1.0
 def analyze(samples, log):
     ev = {m: t for m, t, *_ in log}
     brk = ev.get("break start")
@@ -75,7 +76,7 @@ def analyze(samples, log):
         if s[2] is None or s[1] not in ("embed", "main"):
             prev = None if s[1] in ("ad",) else prev; continue
         if prev:
-            dw = (s[0] - prev[0]) / 1000; dc = s[2] - prev[2]
+            dw = (s[0] - prev[0]) / 1000 * RATE; dc = s[2] - prev[2]
             if prev[1] != s[1]:
                 jumps.append(("swap " + prev[1] + "->" + s[1], round(dc - dw, 3), s[0]))
             elif abs(dc - dw) > 0.15:
@@ -107,6 +108,7 @@ SCENARIOS = {
     "noembed": ("scenario=midroll&ads=1&skip=1", 12),
     "embed-has-own-ad": ("scenario=midroll&ads=1&skip=0", 16),
     "nocookie": ("scenario=midroll&ads=2&skip=1", 16),
+    "speed-1.5x": ("scenario=midroll&ads=1&skip=0&rate=1.5&mid=6", 16),
 }
 VIDEO = {"noembed": "noembed", "embed-has-own-ad": "embedad"}
 SETTINGS = {"nocookie": {"embedSource": "nocookie"}}
@@ -118,7 +120,9 @@ def extension_id(path):
     return "".join(chr(ord("a") + int(c, 16)) for c in h)
 
 def run(name, browser_ctx_factory):
+    global RATE
     q, secs = SCENARIOS[name]
+    RATE = float(dict(x.split("=") for x in q.split("&")).get("rate", 1))
     vid = VIDEO.get(name, "abc123")
     ctx = browser_ctx_factory()
     if name in SETTINGS:

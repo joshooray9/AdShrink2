@@ -95,10 +95,14 @@
       const t = lastContent && lastContent.id === id
         ? lastContent.t + (lastContent.playing ? Math.min(0.1, (performance.now() - lastContent.at) / 1000) * lastContent.rate : 0)
         : adapter.getStartTime();
-      if (id) {
+      const mv = adapter.getVideo(player);
+      const live = !!(lastContent && lastContent.live);
+      // Don't cover an ad that comes after the video has finished (nothing left to show).
+      const atEnd = lastContent && lastContent.dur && t > lastContent.dur - 1.5;
+      if (id && !atEnd) {
         covering = true;
         player.classList.add("adshrink-covering");
-        getContinuer().begin(player, id, t, { muted: saved ? saved.muted : false, volume: saved ? saved.volume : 1 })
+        getContinuer().begin(player, id, t, { muted: saved ? saved.muted : false, volume: saved ? saved.volume : 1, rate: saved ? saved.rate : 1, live })
           .then((ok) => {
             if (!ok && inAd) { covering = false; player && player.classList.remove("adshrink-covering"); applyLook(); }
           });
@@ -148,9 +152,10 @@
     // A new ad in the same break ("2 of 2") loads a new video source: start over for it.
     if (v && v.currentSrc && v.currentSrc !== adSrc) { adSrc = v.currentSrc; skipAskedAt = 0; }
 
-    // If the viewer pauses during the ad, pause the second player too.
+    // If the viewer pauses or changes the volume during the ad, do the same to the second player.
     if (covering && continuer && v) {
       if (v.paused !== adPausedByUser) { adPausedByUser = v.paused; continuer.mirrorPause(v.paused); }
+      if (saved && Math.abs(v.volume - saved.volume) > 0.01) { saved.volume = v.volume; continuer.mirrorVolume(v.volume); }
     }
 
     const now = Date.now();
@@ -216,7 +221,8 @@
     if (inAd || !player || !canContinue()) return;
     const v = adapter.getVideo(player), id = adapter.getVideoId();
     if (v && id && v.currentTime > 0 && !adapter.isAdPlaying(player) && (!continuer || continuer.state === "idle"))
-      lastContent = { id, t: v.currentTime, at: performance.now(), playing: !v.paused && v.readyState >= 3, rate: v.playbackRate || 1 };
+      lastContent = { id, t: v.currentTime, at: performance.now(), playing: !v.paused && v.readyState >= 3, rate: v.playbackRate || 1,
+        dur: isFinite(v.duration) ? v.duration : 0, live: v.duration === Infinity };
   }, 50);
   // React the instant an ad starts or ends (the class on the player changes), not on the next tick,
   // so not even a fraction of a second of the ad is heard.

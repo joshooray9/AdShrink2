@@ -147,18 +147,35 @@
       while (!e.ready && !e.err && now() - t0 < 6000) await sleep(40);
       if (e.err || !e.ready) { this.log("embed unavailable", e.err); this.abort(); return false; }
       e.setVolume(viewer.muted ? 0 : viewer.volume);
-      e.cmd("seekTo", [t, true]);
+      // Live streams: just play at the live edge. Otherwise, from exactly where you were.
+      if (!viewer.live) e.cmd("seekTo", [t, true]);
       e.cmd("playVideo");
+      this.setRate(viewer.rate || 1);
       const t1 = now();
-      const atSpot = () => { const v = e.video(); return e.playing() && (!v || !v.seeking) && Math.abs(e.time() - t) < 0.75; };
+      const atSpot = () => { const v = e.video(); return e.playing() && (!v || !v.seeking) && (viewer.live || Math.abs(e.time() - t) < 0.75); };
       while (!atSpot() && !e.err && now() - t1 < 8000) await sleep(20);
       if (e.err) { this.abort(); return false; }
       e.setVolume(viewer.muted ? 0 : viewer.volume);
+      this.setRate(viewer.rate || 1);
       // Only show it once it's playing at the right spot, so a stale frame never flashes.
       e.show(true); e.fade(true);
       this.coverDelay = now() - this.startAt;
       this.log("covering, delay ms", Math.round(this.coverDelay));
       return true;
+    }
+
+    // Match the viewer's playback speed (1.5x stays 1.5x).
+    setRate(r) {
+      const e = this.embed; if (!e) return;
+      const v = e.video();
+      if (v) v.playbackRate = r; else e.cmd("setPlaybackRate", [r]);
+    }
+
+    // Mirror the viewer changing the volume during the ad.
+    mirrorVolume(vol) {
+      if (this.state !== "covering" || !this.usable() || !this.viewer) return;
+      this.viewer.volume = vol;
+      if (!this.viewer.muted) this.embed.setVolume(vol);
     }
 
     // Mirror the viewer pausing or resuming during the ad.
@@ -183,6 +200,7 @@
       }
       if (!m) { this.finish(null, "no main video"); return; }
       m.muted = true;
+      if (viewer.live) { if (m.paused) { try { await m.play(); } catch (x) {} } this.finish(m, "live"); return; }
 
       // 2. Seek it a little ahead of the embed (to cover seek time), then line them up.
       while (now() < deadline) {
