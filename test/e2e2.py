@@ -115,6 +115,7 @@ SCENARIOS = {
     "noembed": ("scenario=midroll&ads=1&skip=1", 12),
     "embed-has-own-ad": ("scenario=midroll&ads=1&skip=0", 16),
     "nocookie": ("scenario=midroll&ads=2&skip=1", 16),
+    "navigate-during-ad": ("scenario=midroll&ads=1&skip=0&nav=1", 14),
     "speed-1.5x": ("scenario=midroll&ads=1&skip=0&rate=1.5&mid=6", 16),
 }
 VIDEO = {"noembed": "noembed", "embed-has-own-ad": "embedad"}
@@ -167,6 +168,9 @@ def main():
                 print(("PASS " if cond else "FAIL ") + label); ok = ok and cond
             check("no page errors", not r["errors"])
             check("ad never audible", not r["ad_ever_audible"])
+            if n == "navigate-during-ad":
+                check("new video isn't moved to the old video's spot", r["end_view"] == "main" and r["end_audible"] and r["end_t"] < 9)
+                continue
             if n == "noembed":
                 check("falls back: real video back with sound", r["end_view"] == "main" and r["end_audible"])
                 continue

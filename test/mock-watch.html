@@ -21,7 +21,7 @@ const p=document.getElementById('movie_player'),v=p.querySelector('video');
 window.log=[];const t0=0;const L=(m,x)=>log.push([m,Math.round(performance.now()-t0),x]);
 const nAds=+(q.get('ads')||2),skippable=q.get('skip')!=='0',midAt=+(q.get('mid')||4);
 let resumeAt=0,adN=0,skipBtn=null,inBreak=false;
-function startBreak(){inBreak=true;resumeAt=v.currentTime;L('break start',+resumeAt.toFixed(2));p.classList.add('ad-showing');adN=0;startAd();}
+function startBreak(){if(q.get('nav')==='1')setTimeout(()=>{history.pushState({},'','/watch?v=other999&scenario=midroll&ads=1&skip=0');L('navigated')},2000);inBreak=true;resumeAt=v.currentTime;L('break start',+resumeAt.toFixed(2));p.classList.add('ad-showing');adN=0;startAd();}
 function startAd(){
   v.src='/ad.webm?ad='+(adN+1);v.play().catch(()=>{});L('ad'+(adN+1)+' start');
   clearTimeout(window._sk);skipBtn&&skipBtn.remove();skipBtn=null;

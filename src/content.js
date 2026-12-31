@@ -29,7 +29,7 @@
   let player = null, badge = null, lastSkipTry = 0;
   let skipAskedAt = 0, adSrc = null; // per ad (resets for back-to-back ads like "2 of 2")
   let lastContent = null; // { id, t } where the viewer was in the real video
-  let continuer = null, covering = false, adPausedByUser = false;
+  let continuer = null, covering = false, adPausedByUser = false, coverId = null;
 
   // Keep watching only runs on the top page (never inside our own embed) on sites that support it.
   const canContinue = () => isTop && !ourEmbed && cfg.keepWatching && !!adapter.embedUrl && !!window.AdShrinkContinue;
@@ -95,12 +95,11 @@
       const t = lastContent && lastContent.id === id
         ? lastContent.t + (lastContent.playing ? Math.min(0.1, (performance.now() - lastContent.at) / 1000) * lastContent.rate : 0)
         : adapter.getStartTime();
-      const mv = adapter.getVideo(player);
       const live = !!(lastContent && lastContent.live);
       // Don't cover an ad that comes after the video has finished (nothing left to show).
       const atEnd = lastContent && lastContent.dur && t > lastContent.dur - 1.5;
       if (id && !atEnd) {
-        covering = true;
+        covering = true; coverId = id;
         player.classList.add("adshrink-covering");
         getContinuer().place(adapter.videoRect && adapter.videoRect(player));
         getContinuer().begin(player, id, t, { muted: saved ? saved.muted : false, volume: saved ? saved.volume : 1, rate: saved ? saved.rate : 1, live })
@@ -112,10 +111,16 @@
     applyLook();
   }
 
-  function exitAd() {
+  // swapped: the page replaced its player (navigation), so there's nothing to hand back to.
+  function exitAd(swapped) {
     inAd = false;
     const secs = Math.round((Date.now() - adStart) / 1000);
-    const wasCovering = covering;
+    let wasCovering = covering;
+    // If you opened a different video during the ad, don't carry the old spot over to it.
+    if (wasCovering && (swapped || adapter.getVideoId() !== coverId)) {
+      continuer && continuer.abort();
+      wasCovering = false;
+    }
     covering = false;
     if (player) {
       player.classList.remove("adshrink-active", "adshrink-in-ad");
@@ -148,6 +153,7 @@
     } else if (player) {
       player.classList.remove("adshrink-covering");
     }
+    if (!wasCovering && player) { const v = adapter.getVideo(player); if (v && saved) v.muted = saved.muted; }
     saved = null;
     badge && badge.remove();
     window.AdShrinkMusic && window.AdShrinkMusic.stop();
@@ -204,7 +210,7 @@
     const p = adapter.getPlayer();
     if (p !== player) {
       // The page swapped players (navigation in a single-page app).
-      if (inAd) exitAd();
+      if (inAd) exitAd(true);
       player = p;
     }
     if (!player) return;
