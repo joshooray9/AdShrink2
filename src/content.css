@@ -84,3 +84,9 @@ html.adshrink-standby #movie_player, html.adshrink-standby .html5-video-player {
 html.adshrink-standby #movie_player video {
   left: 0 !important; top: 0 !important; width: 100vw !important; height: 100vh !important; object-fit: contain !important;
 }
+/* YouTube's video container has z-index 10, so the shrunk ad inside it has to be lifted
+   above the twin (15) as a whole. Its empty area is transparent, so the twin shows around it. */
+.adshrink-active.adshrink-covering .html5-video-container { z-index: 16 !important; pointer-events: none; }
+.adshrink-active.adshrink-covering .html5-video-container video { pointer-events: auto; }
+/* While the twin is covering, the real player's loading spinner would show on top of it. */
+.adshrink-covering .ytp-spinner, .adshrink-covering .ytp-spinner-container { display: none !important; }

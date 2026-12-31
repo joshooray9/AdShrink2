@@ -56,7 +56,10 @@ SAMPLER = """() => {
     if (embedShown) { const st = m.style, fr = f.getBoundingClientRect(), pr = p.getBoundingClientRect();
       off = Math.max(Math.abs(fr.left - pr.left - parseFloat(st.left)), Math.abs(fr.top - pr.top - parseFloat(st.top)),
                      Math.abs(fr.width - parseFloat(st.width)), Math.abs(fr.height - parseFloat(st.height))); }
-    window.samples.push([Math.round(performance.now() - t0), view, t == null ? null : +t.toFixed(3), mainAudible || embedAudible, adAudible, off]);
+    // Is the shrunk ad actually visible (on top), not hidden under the twin?
+    let adVisible = null;
+    if (ad && embedShown) { const r = m.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); adVisible = el === m; }
+    window.samples.push([Math.round(performance.now() - t0), view, t == null ? null : +t.toFixed(3), mainAudible || embedAudible, adAudible, off, adVisible]);
   }, 40);
 }"""
 
@@ -97,6 +100,8 @@ def analyze(samples, log):
         else: cur = None
     res["longest_silence_ms"] = best
     res["ad_ever_audible"] = any(s[4] for s in after)
+    vis = [s[6] for s in samples if len(s) > 6 and s[6] is not None]
+    res["shrunk_ad_visible"] = (all(vis) if vis else None)
     offs = [s[5] for s in samples if len(s) > 5 and s[5] is not None]
     res["max_layout_offset_px"] = round(max(offs), 1) if offs else None
     last = samples[-1]
@@ -178,6 +183,7 @@ def main():
             check(f"picks up where you were, within 0.5s (got {ro})", ro is not None and -0.3 <= ro <= 0.5)
             check(f"no other glitches", not [j for j in r["jumps"] if j[0].startswith("glitch") or "->embed" in j[0] and False])
             check(f"sound never drops > 400ms (got {r['longest_silence_ms']}ms)", r["longest_silence_ms"] <= 400)
+            check("the shrunk ad stays visible in the corner, above your video", r["shrunk_ad_visible"] is not False)
             lo = r["max_layout_offset_px"]
             check(f"second player sits exactly over the real video (off by {lo}px)", lo is not None and lo <= 1)
             check("ends on the real player with sound", r["end_view"] == "main" and r["end_audible"])
