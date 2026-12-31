@@ -131,7 +131,20 @@
       continuer.handoff(() => {
         const pl = adapter.getPlayer();
         return pl && !adapter.isAdPlaying(pl) ? adapter.getVideo(pl) : null;
-      }).then(() => { p && p.classList.remove("adshrink-covering"); });
+      }).then(() => {
+        p && p.classList.remove("adshrink-covering");
+        // Test builds: briefly show how smooth it was, so you can report real-YouTube numbers.
+        const r = continuer.last;
+        if (cfg.showStats && p && r) {
+          const toast = makeBadge();
+          toast.classList.add("adshrink-stats");
+          toast.textContent = r.why === "ok"
+            ? `AdShrink2 · covered in ${(r.coverDelay / 1000).toFixed(2)}s · handoff off by ${Math.abs(r.drift || 0).toFixed(2)}s`
+            : `AdShrink2 · ${r.why}`;
+          p.appendChild(toast);
+          setTimeout(() => toast.remove(), 4000);
+        }
+      });
     } else if (player) {
       player.classList.remove("adshrink-covering");
     }

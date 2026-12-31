@@ -146,7 +146,7 @@
     async begin(player, videoId, t, viewer) {
       this.standby(player, videoId);
       if (!this.usable()) return false;
-      this.state = "covering"; this.viewer = viewer; this.startAt = now(); this.from = t;
+      this.state = "covering"; this.viewer = viewer; this.startAt = now(); this.from = t; this.userPaused = false;
       const e = this.embed;
       // Wait for the embed to be ready (it usually already is), then play from t with sound.
       const t0 = now();
@@ -190,6 +190,7 @@
     // Mirror the viewer pausing or resuming during the ad.
     mirrorPause(paused) {
       if (this.state !== "covering" || !this.usable()) return;
+      this.userPaused = paused;
       this.embed.cmd(paused ? "pauseVideo" : "playVideo");
     }
 
@@ -223,6 +224,8 @@
           // Learn: next time aim ahead by about how long this seek took.
           this.lead = Math.max(0.15, Math.min(2.5, 0.6 * this.lead + 0.4 * (seekLatency + 0.1)));
         }
+        // You paused during the ad: line up and stay paused, exactly where you stopped.
+        if (this.userPaused) { m.pause(); if (Math.abs(m.currentTime - e.time()) > 0.05) { m.currentTime = e.time(); await waitFor(() => !m.seeking, 4000); } break; }
         if (m.paused && !m.ended) { try { await m.play(); } catch (x) {} }
         const d = m.currentTime - e.time(); // >0: real player is ahead of the embed
         if (Math.abs(d) <= 0.08) break;

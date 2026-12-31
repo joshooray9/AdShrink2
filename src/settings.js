@@ -13,7 +13,8 @@
     keepWatching: true,     // AdShrink2: keep your video playing during the ad
     warmStandby: true,
     prime: true,            // keep the second player buffered near where you are (instant start)      // keep a paused second player ready so ads don't wait on a load
-    embedSource: "youtube"  // youtube (same origin, best) | nocookie (privacy embed)
+    embedSource: "youtube", // youtube (same origin, best) | nocookie (privacy embed)
+    showStats: true         // test builds: show cover time and handoff accuracy after each ad
   };
   const STATS = { adsShrunk: 0, adsSkipped: 0, secondsShrunk: 0 };
   const api = root.chrome || root.browser;
