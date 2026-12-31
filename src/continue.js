@@ -1,278 +1,248 @@
-// AdShrink2 "Keep watching": while an ad plays, a second player shows the same video
-// from where you were, with sound. When the ad ends, the real player is moved to the exact
-// spot the second player reached, and the two are swapped with a short crossfade.
+// AdShrink2 "Keep watching": while an ad plays, a second copy of the same video (the "twin")
+// keeps playing from where you were, with sound, exactly on top of the real player. When the
+// ad ends, the real player is moved to the exact spot the twin reached, and they crossfade.
 //
-// The site adapter supplies the second player (for YouTube: its own embedded player),
-// so this file stays site-agnostic.
+// The twin is a hidden, same-origin copy of the site's own watch page, loaded in an iframe
+// and kept paused and buffered near your spot, so it starts instantly when an ad hits.
+// (YouTube's embeddable player refuses to play inside youtube.com: error 152. Found 2026-12-31
+// on real YouTube. A same-origin watch page plays fine and can be controlled directly.)
+//
+// The site adapter supplies the twin's URL and where its video is, so this file stays site-agnostic.
 (function () {
   const now = () => performance.now();
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const TWIN_NAME = "adshrink-twin";
 
-  // ---- Second player, driven through the embed's postMessage API ----------------
-  // Also reads the embed's <video> directly when it's on the same origin (more precise).
-  class Embed {
-    constructor(adapter, host, opts) {
-      this.adapter = adapter; this.host = host; this.opts = opts;
-      this.ready = false; this.err = null; this.info = { t: 0, at: 0, state: -1 };
-      this.videoId = null; this.frame = null; this.msgId = Math.floor(Math.random() * 1e6);
-      this.onMsg = this.onMsg.bind(this);
-      window.addEventListener("message", this.onMsg);
+  class Twin {
+    constructor(adapter, host) {
+      this.adapter = adapter; this.host = host;
+      this.videoId = null; this.frame = null; this.err = null;
+      this.hush = this.hush.bind(this);
+      this.keeper = setInterval(this.hush, 100);
     }
-    load(videoId) {
+    load(videoId, t) {
       if (this.frame && this.videoId === videoId) return;
       this.destroyFrame();
-      this.videoId = videoId; this.ready = false; this.err = null;
+      this.videoId = videoId; this.err = null; this.loadedAt = now();
       const f = document.createElement("iframe");
       f.className = "adshrink-embed";
+      f.name = TWIN_NAME; // tells AdShrink inside the twin to show only the player
       f.allow = "autoplay; encrypted-media; picture-in-picture";
       f.setAttribute("aria-hidden", "true");
       f.tabIndex = -1;
-      f.src = this.adapter.embedUrl(videoId, { source: this.opts.source, origin: location.origin });
-      f.addEventListener("load", () => this.handshake());
+      f.src = this.adapter.twinUrl(videoId, t || 0);
       this.host.appendChild(f);
       this.frame = f;
+      this.covering = false;
     }
-    destroyFrame() {
-      clearInterval(this.hsTimer);
-      if (this.frame) this.frame.remove();
-      this.frame = null; this.ready = false;
-    }
-    destroy() { this.destroyFrame(); window.removeEventListener("message", this.onMsg); }
-    handshake() {
-      // Like YouTube's own iframe API: keep saying "listening" until the player answers.
-      clearInterval(this.hsTimer);
-      let n = 0;
-      const send = () => {
-        if (this.ready || !this.frame || ++n > 80) return clearInterval(this.hsTimer);
-        this.post({ event: "listening", id: this.msgId, channel: "widget" });
-      };
-      send(); this.hsTimer = setInterval(send, 250);
-    }
-    post(obj) { try { this.frame && this.frame.contentWindow.postMessage(JSON.stringify(obj), "*"); } catch (e) {} }
-    cmd(func, args) { this.post({ event: "command", func, args: args || [], id: this.msgId, channel: "widget" }); }
-    onMsg(e) {
-      if (!this.frame || e.source !== this.frame.contentWindow) return;
-      let d = e.data;
-      if (typeof d === "string") { try { d = JSON.parse(d); } catch (x) { return; } }
-      if (!d || typeof d !== "object") return;
-      if (d.event === "onReady" || d.event === "initialDelivery") this.ready = true;
-      if (d.event === "onError") this.err = d.info;
-      if (d.event === "onStateChange" && typeof d.info === "number") { this.info.state = d.info; }
-      if (d.info && typeof d.info === "object") {
-        if (typeof d.info.currentTime === "number") { this.info.t = d.info.currentTime; this.info.at = now(); }
-        if (typeof d.info.playerState === "number") this.info.state = d.info.playerState;
-      }
-    }
-    // The embed's <video>, if we can reach it (same origin). Null otherwise.
-    video() {
-      try {
-        const doc = this.frame && this.frame.contentDocument;
-        const v = doc && this.adapter.embedVideo(doc);
-        return v && v.readyState > 0 ? v : null;
-      } catch (e) { return null; }
-    }
-    // Is the embed itself showing an ad right now? (Only knowable on the same origin.)
-    inAd() { try { return this.adapter.isAdPlaying(this.adapter.getPlayer(this.frame.contentDocument)); } catch (e) { return false; } }
-    playing() { const v = this.video(); return v ? !v.paused && v.readyState >= 3 && !this.inAd() : this.info.state === 1; }
-    time() {
+    destroyFrame() { if (this.frame) this.frame.remove(); this.frame = null; }
+    destroy() { clearInterval(this.keeper); this.destroyFrame(); }
+    doc() { try { return this.frame && this.frame.contentDocument; } catch (e) { return null; } }
+    player() { const d = this.doc(); return d ? this.adapter.getPlayer(d) : null; }
+    video() { const d = this.doc(); const v = d && this.adapter.twinVideo(d); return v || null; }
+    // The twin's page plays on load with sound; keep it silent and paused while it's standing by.
+    hush() {
       const v = this.video();
-      if (v && !this.inAd()) return v.currentTime;
-      const extra = this.info.state === 1 ? (now() - this.info.at) / 1000 : 0;
-      return this.info.t + extra;
+      if (!v) return;
+      // The twin's own ad: always let it run (silently) so AdShrink inside gets it out of the way.
+      if (this.inAd()) { if (!v.muted) v.muted = true; if (v.paused) { const p = v.play(); p && p.catch(() => {}); } return; }
+      if (this.covering) return;
+      if (!v.muted) v.muted = true;
+      if (!this.primingNow && !v.paused) v.pause();
     }
-    setVolume(x) { // 0..1
-      const v = this.video();
-      if (v) { v.volume = x; v.muted = x === 0; } else { this.cmd("setVolume", [Math.round(x * 100)]); this.cmd(x === 0 ? "mute" : "unMute"); }
-    }
+    inAd() { return this.adapter.isAdPlaying(this.player()); }
+    get ready() { const v = this.video(); return !!(v && v.readyState >= 1 && isFinite(v.duration) && v.duration > 0 && !this.inAd()); }
+    playing() { const v = this.video(); return !!(v && !v.paused && v.readyState >= 3 && !this.inAd()); }
+    time() { const v = this.video(); if (v && !this.inAd()) this.lastTime = v.currentTime; return this.lastTime || 0; }
+    seek(t) { const v = this.video(); if (v && !this.inAd()) v.currentTime = t; }
+    play() { const v = this.video(); if (v) { const p = v.play(); p && p.catch(() => {}); } }
+    pause() { const v = this.video(); if (v) v.pause(); }
+    setRate(r) { const v = this.video(); if (v) v.playbackRate = r; }
+    setVolume(x) { const v = this.video(); if (v) { v.volume = Math.max(0, Math.min(1, x)); v.muted = x === 0; } }
+    show(on) { if (this.frame) this.frame.classList.toggle("adshrink-embed-on", on); }
+    fade(on) { if (this.frame) this.frame.classList.toggle("adshrink-embed-fading", !on); }
     // Sit exactly where the real video sits (same size, same place), so swapping is invisible.
     place(r) {
       if (!this.frame || !r) return;
       const st = this.frame.style;
       st.left = r.left + "px"; st.top = r.top + "px"; st.width = r.width + "px"; st.height = r.height + "px";
     }
-    show(on) { if (this.frame) this.frame.classList.toggle("adshrink-embed-on", on); }
-    fade(on) { if (this.frame) this.frame.classList.toggle("adshrink-embed-fading", !on); }
   }
 
-  // ---- The coordinator ------------------------------------------------------------
   class Continuer {
     constructor(adapter, opts) {
       this.adapter = adapter; this.opts = opts;
-      this.embed = null; this.host = null; this.state = "idle";
+      this.twin = null; this.host = null; this.state = "idle";
       this.lead = opts.lead || 0.35; // seconds to aim ahead when seeking the real player
       this.stats = [];
     }
+    get embed() { return this.twin; } // older name, used by tests
     log(m, x) { if (this.opts.debug) console.log("[AdShrink2]", m, x === undefined ? "" : x); }
 
-    // Keep a warm, paused second player ready on watch pages, so an ad doesn't wait on a load.
-    standby(player, videoId) {
+    // Keep a hidden, paused twin of the video ready on watch pages.
+    standby(player, videoId, t) {
       if (!videoId || !player) return;
-      if (this.host !== player || !this.embed) {
-        if (this.embed) this.embed.destroy();
+      if (this.host !== player || !this.twin) {
+        if (this.twin) this.twin.destroy();
         this.host = player;
-        this.embed = new Embed(this.adapter, player, this.opts);
+        this.twin = new Twin(this.adapter, player);
       }
-      if (this.state === "idle") this.embed.load(videoId);
+      if (this.state === "idle") this.twin.load(videoId, t);
     }
+    usable() { return this.twin && this.twin.frame && !this.twin.err; }
+    place(r) { if (this.twin && r) this.twin.place(r); }
 
-    usable() { return this.embed && this.embed.frame && !this.embed.err; }
-
-    // Priming: every so often, quietly move the hidden second player to where the viewer is,
-    // play it silently for a moment and pause it there. Its player then has that part of the
-    // video buffered, so when an ad hits it starts almost instantly instead of loading.
-    // Playing (not just seeking) also gets any ad of the embed's own out of the way now,
-    // hidden and muted, instead of when you need it. Costs a few seconds of video data.
+    // Priming, every 15s while you watch, hidden and muted:
+    //  1. Scout: jump the twin 30s ahead of you and let it play a moment. If an ad break is
+    //     scheduled in that stretch, the twin hits it now (AdShrink inside the twin gets through
+    //     it in a fraction of a second), so the twin won't hit it again when it covers for you.
+    //  2. Park: put the twin back at your spot, paused, so that part is buffered and it can
+    //     start instantly when your ad comes.
     async prime(t) {
-      const e = this.embed;
-      if (this.state !== "idle" || this.priming || !e || !e.ready || e.err) return;
-      if (this.primedAt && performance.now() - this.primedAt < (this.opts.primeEvery || 20000)) return;
-      this.priming = true; this.primedAt = performance.now();
+      const tw = this.twin;
+      if (this.state !== "idle" || this.priming || !tw || !tw.video()) return;
+      if (!tw.ready && !tw.inAd()) return; // still loading; try again on the next tick
+      if (this.primedAt && now() - this.primedAt < (this.opts.primeEvery || 15000)) return;
+      this.priming = true; this.primedAt = now();
+      const idle = () => this.state === "idle";
+      const drainAd = async () => { const t0 = now(); while (idle() && tw.inAd() && now() - t0 < 30000) { const v = tw.video(); if (v) v.muted = true; await sleep(100); } };
       try {
-        e.setVolume(0);
-        e.cmd("seekTo", [t, true]);
-        e.cmd("playVideo");
-        const t0 = now();
-        // Wait until it's playing the video itself (any embed ad was skipped by AdShrink inside it).
-        while (this.state === "idle" && now() - t0 < 20000) {
-          if (e.playing() && Math.abs(e.time() - t) < 3) break;
-          if (e.inAd()) e.setVolume(0);
-          await sleep(100);
+        tw.primingNow = true;
+        if (tw.inAd()) { tw.play(); await drainAd(); }
+        const v = tw.video();
+        const ahead = Math.min(t + (this.opts.scoutAhead || 30), v && isFinite(v.duration) ? v.duration - 2 : t);
+        if (idle() && tw.ready && ahead > t + 1) {
+          tw.seek(ahead); tw.play();
+          const t0 = now();
+          while (idle() && now() - t0 < 1200 && !tw.inAd()) await sleep(50);
+          if (tw.inAd()) await drainAd();
         }
-        if (this.state === "idle") { e.cmd("pauseVideo"); e.setVolume(0); }
-      } finally { this.priming = false; }
+        if (idle() && tw.ready) { tw.pause(); tw.seek(t); }
+      } finally { this.priming = false; tw.primingNow = false; if (idle()) tw.pause(); }
     }
 
     // An ad started while the viewer was at `t` seconds of the video.
     async begin(player, videoId, t, viewer) {
-      this.standby(player, videoId);
+      this.standby(player, videoId, t);
       if (!this.usable()) return false;
-      this.state = "covering"; this.viewer = viewer; this.startAt = now(); this.from = t; this.userPaused = false;
-      const e = this.embed;
-      // Wait for the embed to be ready (it usually already is), then play from t with sound.
+      this.state = "covering"; this.viewer = viewer; this.startAt = now(); this.userPaused = false; this.shown = false;
+      const tw = this.twin;
       const t0 = now();
-      while (!e.ready && !e.err && now() - t0 < 6000) await sleep(40);
-      if (e.err || !e.ready) { this.log("embed unavailable", e.err); this.abort(); return false; }
-      e.setVolume(viewer.muted ? 0 : viewer.volume);
-      // Live streams: just play at the live edge. Otherwise, from exactly where you were.
-      if (!viewer.live) e.cmd("seekTo", [t, true]);
-      e.cmd("playVideo");
-      this.setRate(viewer.rate || 1);
+      while (!tw.ready && this.state === "covering" && now() - t0 < 8000) await sleep(30); // twin still loading, or in its own ad
+      if (this.state !== "covering") return false; // the ad already ended
+      if (!tw.ready) { this.log("twin not ready"); this.abort(); return false; }
+      tw.covering = true;
+      if (!viewer.live) tw.seek(t);
+      tw.setRate(viewer.rate || 1);
+      tw.setVolume(viewer.muted ? 0 : viewer.volume);
+      tw.play();
+      const atSpot = () => { const v = tw.video(); return tw.playing() && v && !v.seeking && (viewer.live || Math.abs(tw.time() - t) < 0.75); };
       const t1 = now();
-      const atSpot = () => { const v = e.video(); return e.playing() && (!v || !v.seeking) && (viewer.live || Math.abs(e.time() - t) < 0.75); };
-      while (!atSpot() && !e.err && now() - t1 < 8000) await sleep(20);
-      if (e.err) { this.abort(); return false; }
-      e.setVolume(viewer.muted ? 0 : viewer.volume);
-      this.setRate(viewer.rate || 1);
+      while (!atSpot() && this.state === "covering" && now() - t1 < 8000) await sleep(15);
+      if (this.state !== "covering") return false;
+      if (!tw.playing()) { this.abort(); return false; }
+      tw.setVolume(viewer.muted ? 0 : viewer.volume);
       // Only show it once it's playing at the right spot, so a stale frame never flashes.
-      e.show(true); e.fade(true);
+      tw.show(true); tw.fade(true); this.shown = true;
       this.coverDelay = now() - this.startAt;
       this.log("covering, delay ms", Math.round(this.coverDelay));
       return true;
     }
 
-    // Where the real video is drawn inside the player (the site keeps sizing it during ads).
-    place(r) { if (this.embed && r) this.embed.place(r); }
-
-    // Match the viewer's playback speed (1.5x stays 1.5x).
-    setRate(r) {
-      const e = this.embed; if (!e) return;
-      const v = e.video();
-      if (v) v.playbackRate = r; else e.cmd("setPlaybackRate", [r]);
-    }
-
-    // Mirror the viewer changing the volume during the ad.
+    setRate(r) { this.twin && this.twin.setRate(r); }
     mirrorVolume(vol) {
       if (this.state !== "covering" || !this.usable() || !this.viewer) return;
       this.viewer.volume = vol;
-      if (!this.viewer.muted) this.embed.setVolume(vol);
+      if (!this.viewer.muted) this.twin.setVolume(vol);
     }
-
-    // Mirror the viewer pausing or resuming during the ad.
     mirrorPause(paused) {
       if (this.state !== "covering" || !this.usable()) return;
       this.userPaused = paused;
-      this.embed.cmd(paused ? "pauseVideo" : "playVideo");
+      paused ? this.twin.pause() : this.twin.play();
     }
 
-    // The ad break ended: move the real player to where the embed is, then swap.
+    // The ad break ended: move the real player to where the twin is, then swap.
     async handoff(getMain) {
       if (this.state !== "covering" || !this.usable()) { this.abort(); return; }
+      const tw = this.twin, viewer = this.viewer, hs = now();
+      if (!this.shown) {
+        // The ad ended before the twin was ready to show: just give you your sound back.
+        this.abort();
+        const m = getMain(); if (m) { m.muted = viewer.muted; m.volume = viewer.volume; }
+        this.last = { why: "ad ended before the twin was ready" }; this.stats.push(this.last);
+        return;
+      }
       this.state = "handing-off";
-      const e = this.embed, viewer = this.viewer, hs = now();
       let m = null, tries = 0, seekAsked = 0, seekLatency = 0;
       const deadline = hs + 9000;
 
-      // 1. Wait for the site to put the real video back (not an ad, has a duration).
       while (now() < deadline) {
         m = getMain();
         if (m && m.readyState >= 1 && isFinite(m.duration) && m.duration > 0) break;
+        if (m && viewer.live && m.readyState >= 1) break;
         await sleep(30);
       }
       if (!m) { this.finish(null, "no main video"); return; }
       m.muted = true;
       if (viewer.live) { if (m.paused) { try { await m.play(); } catch (x) {} } this.finish(m, "live"); return; }
 
-      // 2. Seek it a little ahead of the embed (to cover seek time), then line them up.
       while (now() < deadline) {
-        if (!seekAsked || (tries < 3 && m.readyState >= 3 && !m.seeking && Math.abs(m.currentTime - e.time()) > 0.6)) {
+        if (this.userPaused) { m.pause(); if (Math.abs(m.currentTime - tw.time()) > 0.05) { m.currentTime = tw.time(); await waitFor(() => !m.seeking, 4000); } break; }
+        if (!seekAsked || (tries < 3 && m.readyState >= 3 && !m.seeking && Math.abs(m.currentTime - tw.time()) > 0.6)) {
           tries++;
-          const target = Math.min(e.time() + this.lead, m.duration - 0.5);
+          const target = Math.min(tw.time() + this.lead, m.duration - 0.5);
           seekAsked = now();
           m.currentTime = target;
           await waitFor(() => !m.seeking && m.readyState >= 3, 6000);
           seekLatency = (now() - seekAsked) / 1000;
-          // Learn: next time aim ahead by about how long this seek took.
           this.lead = Math.max(0.15, Math.min(2.5, 0.6 * this.lead + 0.4 * (seekLatency + 0.1)));
         }
-        // You paused during the ad: line up and stay paused, exactly where you stopped.
-        if (this.userPaused) { m.pause(); if (Math.abs(m.currentTime - e.time()) > 0.05) { m.currentTime = e.time(); await waitFor(() => !m.seeking, 4000); } break; }
         if (m.paused && !m.ended) { try { await m.play(); } catch (x) {} }
-        const d = m.currentTime - e.time(); // >0: real player is ahead of the embed
+        const d = m.currentTime - tw.time(); // >0: real player is ahead of the twin
         if (Math.abs(d) <= 0.08) break;
         if (d > 0 && d < 3) {
-          // Real player is ahead: hold it until the embed catches up.
           m.pause();
           await sleep(d * 1000);
           try { await m.play(); } catch (x) {}
           await waitFor(() => !m.paused && m.readyState >= 3, 1500);
           break;
         }
-        if (tries >= 3) break; // good enough; swap rather than keep the viewer waiting
+        if (tries >= 3) break;
         await sleep(30);
       }
-      this.finish(m, "ok", { seekLatency, tries, drift: m.currentTime - e.time() });
+      this.finish(m, "ok", { seekLatency, tries, drift: m.currentTime - tw.time() });
     }
 
-    // Crossfade: real player's sound up, embed's down, embed fades out, then park it.
     async finish(m, why, extra) {
-      const e = this.embed, viewer = this.viewer || { muted: false, volume: 1 };
+      const tw = this.twin, viewer = this.viewer || { muted: false, volume: 1 };
       if (m) {
         const target = viewer.volume;
         m.muted = viewer.muted;
         if (!viewer.muted) m.volume = 0;
-        e && e.fade(false);
+        tw && tw.fade(false);
         const steps = 8;
         for (let i = 1; i <= steps; i++) {
           const k = i / steps;
           if (!viewer.muted) m.volume = target * k;
-          e && e.setVolume((viewer.muted ? 0 : target) * (1 - k));
+          tw && tw.setVolume((viewer.muted ? 0 : target) * (1 - k));
           await sleep(25);
         }
         m.volume = target;
       }
-      if (e && e.frame) {
-        e.cmd("pauseVideo"); e.setVolume(0);
+      if (tw && tw.frame) {
         await sleep(200);
-        e.show(false); e.fade(true);
+        tw.pause(); tw.setVolume(0); tw.covering = false;
+        tw.show(false); tw.fade(true);
       }
       const rec = Object.assign({ why, coverDelay: Math.round(this.coverDelay || 0), lead: +this.lead.toFixed(2) }, extra || {});
       this.stats.push(rec); this.last = rec;
       this.log("handoff", rec);
+      this.primedAt = 0; // re-prime soon at the new spot
       this.state = "idle";
     }
 
     abort() {
-      if (this.embed) { this.embed.cmd("pauseVideo"); this.embed.setVolume(0); this.embed.show(false); }
+      if (this.twin) { this.twin.covering = false; this.twin.pause(); this.twin.setVolume(0); this.twin.show(false); }
       this.state = "idle";
     }
   }
@@ -280,9 +250,10 @@
   function waitFor(cond, ms) {
     return new Promise((res) => {
       const t0 = now();
-      const iv = setInterval(() => { if (cond() || now() - t0 > ms) { clearInterval(iv); res(); } }, 20);
+      const iv = setInterval(() => { if (cond() || now() - t0 > ms) { clearInterval(iv); res(); } }, 15);
     });
   }
 
   window.AdShrinkContinue = Continuer;
+  window.AdShrinkTwinName = TWIN_NAME;
 })();

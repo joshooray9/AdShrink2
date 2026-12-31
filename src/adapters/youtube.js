@@ -12,7 +12,6 @@
     "button[class*='skip-ad']",
     "button[id^='skip-button']"
   ];
-  const EMBED_PARAMS = "enablejsapi=1&autoplay=0&controls=0&disablekb=1&fs=0&iv_load_policy=3&modestbranding=1&playsinline=1&rel=0&adshrink=standby";
 
   const youtube = {
     name: "YouTube",
@@ -56,14 +55,10 @@
         return m ? (+(m[1] || 0)) * 3600 + (+(m[2] || 0)) * 60 + (+(m[3] || 0)) : 0;
       } catch (e) { return 0; }
     },
-    // YouTube's own embedded player for the same video, loaded paused and ready.
-    // source "youtube": same origin as the page, so sound can autoplay and we can read
-    // its exact time. "nocookie": the privacy embed (no watch history), API-only.
-    embedUrl: (id, o) => {
-      const host = o.source === "nocookie" ? "https://www.youtube-nocookie.com" : location.origin;
-      return `${host}/embed/${encodeURIComponent(id)}?${EMBED_PARAMS}&origin=${encodeURIComponent(o.origin)}`;
-    },
-    embedVideo: (doc) => doc.querySelector("video.html5-main-video, video"),
+    // The twin: a hidden copy of this same watch page, starting at t. (YouTube's embeddable
+    // player shows error 152 when it's put inside youtube.com, so the full watch page is used.)
+    twinUrl: (id, t) => `/watch?v=${encodeURIComponent(id)}` + (t > 1 ? `&t=${Math.floor(t)}s` : ""),
+    twinVideo: (doc) => doc.querySelector("#movie_player video.html5-main-video") || doc.querySelector("#movie_player video"),
     // Where the player draws the video, in px inside the player. YouTube keeps setting this
     // as inline style on the <video> (also during ads, under AdShrink's own CSS), so it's the
     // layout your video would have right now.
@@ -76,8 +71,8 @@
       const pr = player.getBoundingClientRect();
       return { left: 0, top: 0, width: pr.width, height: pr.height };
     },
-    // True inside the standby embed that AdShrink2 made (so it doesn't start its own).
-    isOurEmbed: () => /[?&]adshrink=standby\b/.test(location.search)
+    // True inside the twin that AdShrink2 made (so it doesn't start a twin of its own).
+    isOurEmbed: () => window.name === "adshrink-twin" && window.top !== window
   };
 
   (window.AdShrinkAdapters = window.AdShrinkAdapters || []).push(youtube);

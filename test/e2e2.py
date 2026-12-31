@@ -1,5 +1,5 @@
 # AdShrink2 end-to-end test: loads the real extension in Chromium against a mock YouTube
-# (watch page + embedded player with YouTube's postMessage API) and MEASURES how seamless
+# (watch page, and the same page as AdShrink2's hidden twin) and MEASURES how seamless
 # "Keep watching" is: how long until your video shows during the ad, how big the jump is
 # when the real player takes back over, and whether the sound ever drops out.
 #
@@ -11,7 +11,6 @@ from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = os.path.join(ROOT, "test")
 FILES = {"watch": open(os.path.join(T, "mock-watch.html")).read(),
-         "embed": open(os.path.join(T, "mock-embed.html")).read(),
          "/content.webm": open(os.path.join(T, "content.webm"), "rb").read(),
          "/ad.webm": open(os.path.join(T, "ad.webm"), "rb").read()}
 LATENCY = float(os.environ.get("ADSHRINK_LATENCY", "0.25"))  # simulated network delay per media request
@@ -30,8 +29,6 @@ def serve(route):
                 return route.fulfill(status=206, body=body[a:b + 1], headers={"Content-Type": "video/webm",
                     "Content-Range": f"bytes {a}-{b}/{len(body)}", "Accept-Ranges": "bytes"})
             return route.fulfill(status=200, body=body, headers={"Content-Type": "video/webm", "Accept-Ranges": "bytes"})
-    if path.startswith("/embed/"):
-        return route.fulfill(status=200, content_type="text/html", body=FILES["embed"])
     return route.fulfill(status=200, content_type="text/html", body=FILES["watch"])
 
 # Runs in the page: every 40ms, record what the viewer SEES and HEARS.
@@ -43,9 +40,8 @@ SAMPLER = """() => {
   setInterval(() => {
     const p = document.getElementById('movie_player'), m = p.querySelector('video.html5-main-video');
     const f = p.querySelector('iframe.adshrink-embed');
-    let ev = null; try { ev = f && f.contentDocument && f.contentDocument.querySelector('video'); } catch (e) {}
-    if (!ev && f && x) ev = { currentTime: x.t, paused: x.paused, muted: x.muted, volume: x.volume, readyState: x.ad ? 0 : x.ready };
-    if (ev && f && x && x.ad) ev = Object.assign({}, ev, { readyState: 0, muted: true });
+    let ev = null; try { ev = f && f.contentDocument && f.contentDocument.querySelector('#movie_player video'); } catch (e) {}
+    try { if (ev && f.contentDocument.querySelector('#movie_player').classList.contains('ad-showing')) ev = null; } catch (e) {}
     const embedShown = !!(f && f.classList.contains('adshrink-embed-on') && !f.classList.contains('adshrink-embed-fading') && getComputedStyle(f).visibility === 'visible');
     const ad = p.classList.contains('ad-showing');
     let view = null, t = null;
@@ -114,12 +110,11 @@ SCENARIOS = {
     "preroll": ("scenario=preroll&ads=1&skip=1", 12),
     "noembed": ("scenario=midroll&ads=1&skip=1", 12),
     "embed-has-own-ad": ("scenario=midroll&ads=1&skip=0", 16),
-    "nocookie": ("scenario=midroll&ads=2&skip=1", 16),
     "navigate-during-ad": ("scenario=midroll&ads=1&skip=0&nav=1", 14),
     "speed-1.5x": ("scenario=midroll&ads=1&skip=0&rate=1.5&mid=6", 16),
 }
 VIDEO = {"noembed": "noembed", "embed-has-own-ad": "embedad"}
-SETTINGS = {"nocookie": {"embedSource": "nocookie"}}
+SETTINGS = {}
 
 def extension_id(path):
     # Chrome's id for an unpacked extension: sha256 of its path, first 32 hex digits as a-p.
@@ -174,7 +169,9 @@ def main():
             if n == "noembed":
                 check("falls back: real video back with sound", r["end_view"] == "main" and r["end_audible"])
                 continue
-            check("your video shows during the ad (< 1.5s)", r["cover_delay_ms"] is not None and r["cover_delay_ms"] < 1500)
+            # Your rule: start-of-video ads may take up to 1s; every other ad must look seamless.
+            limit = 1000 if n == "preroll" else 300
+            check(f"your video keeps going during the ad (< {limit}ms, got {r['cover_delay_ms']}ms)", r["cover_delay_ms"] is not None and r["cover_delay_ms"] < limit)
             hj = r["handoff_jump_s"]
             check(f"handoff jump under 0.25s (got {hj})", hj is not None and abs(hj) < 0.25)
             ro = r["resume_offset_s"]

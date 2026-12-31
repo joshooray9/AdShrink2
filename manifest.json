@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AdShrink2",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Keeps your video playing during ads: the ad shrinks into a corner, muted, while your video continues, then hands back seamlessly.",
   "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "action": { "default_title": "AdShrink2", "default_popup": "src/popup.html", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" } },

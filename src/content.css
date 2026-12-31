@@ -63,15 +63,24 @@
 .adshrink-covering .ytp-ad-player-overlay-layout__player-card-container,
 .adshrink-covering .ytp-ad-player-overlay-instream-info,
 .adshrink-covering .ytp-ad-visit-advertiser-button { opacity: 0.35; }
-/* Inside our own standby embed: hide all player chrome so it looks like the real video. */
-html.adshrink-standby .ytp-chrome-top,
-html.adshrink-standby .ytp-chrome-bottom,
-html.adshrink-standby .ytp-gradient-top,
-html.adshrink-standby .ytp-gradient-bottom,
-html.adshrink-standby .ytp-pause-overlay,
-html.adshrink-standby .ytp-watermark,
-html.adshrink-standby .ytp-large-play-button,
-html.adshrink-standby .ytp-cued-thumbnail-overlay,
-html.adshrink-standby .ytp-spinner { display: none !important; }
+/* Inside the twin (the hidden copy of the watch page): show only the video, filling the frame. */
 html.adshrink-standby, html.adshrink-standby body { overflow: hidden !important; background: #000 !important; }
-.adshrink-covering.adshrink-in-ad { background: #000 !important; }
+html.adshrink-standby ytd-masthead, html.adshrink-standby #masthead-container,
+html.adshrink-standby #secondary, html.adshrink-standby #below, html.adshrink-standby #comments,
+html.adshrink-standby ytd-watch-metadata, html.adshrink-standby tp-yt-app-drawer,
+html.adshrink-standby .ytp-chrome-top, html.adshrink-standby .ytp-chrome-bottom,
+html.adshrink-standby .ytp-gradient-top, html.adshrink-standby .ytp-gradient-bottom,
+html.adshrink-standby .ytp-pause-overlay, html.adshrink-standby .ytp-watermark,
+html.adshrink-standby .ytp-large-play-button, html.adshrink-standby .ytp-ce-element,
+html.adshrink-standby .ytp-cards-teaser, html.adshrink-standby .ytp-paid-content-overlay,
+html.adshrink-standby .ytp-spinner, html.adshrink-standby .ytp-cued-thumbnail-overlay,
+html.adshrink-standby .ytp-autonav-endscreen-countdown-overlay, html.adshrink-standby .html5-endscreen,
+html.adshrink-standby .ytp-iv-player-content, html.adshrink-standby .ytp-caption-window-container,
+html.adshrink-standby .adshrink-badge { display: none !important; }
+html.adshrink-standby #movie_player, html.adshrink-standby .html5-video-player {
+  position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important;
+  z-index: 2147483647 !important; background: #000 !important;
+}
+html.adshrink-standby #movie_player video {
+  left: 0 !important; top: 0 !important; width: 100vw !important; height: 100vh !important; object-fit: contain !important;
+}

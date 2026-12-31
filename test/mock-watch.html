@@ -16,10 +16,14 @@ video.html5-main-video{position:absolute}
   <div class="ytp-chrome-bottom"></div>
 </div>
 <script>
-const q=new URLSearchParams(location.search),SC=q.get('scenario')||'midroll';
+const q=new URLSearchParams(location.search);
+// Inside an iframe this page is AdShrink2's twin: like real YouTube, it starts playing the video
+// on its own (with sound) at &t=, and some videos show the twin its own pre-roll ad first.
+const TWIN=window.top!==window;
+const SC=TWIN?'twin':(q.get('scenario')||'midroll');
 const p=document.getElementById('movie_player'),v=p.querySelector('video');
 window.log=[];const t0=0;const L=(m,x)=>log.push([m,Math.round(performance.now()-t0),x]);
-const nAds=+(q.get('ads')||2),skippable=q.get('skip')!=='0',midAt=+(q.get('mid')||4);
+const nAds=TWIN?1:+(q.get('ads')||2),skippable=TWIN?true:q.get('skip')!=='0',midAt=+(q.get('mid')||4);
 let resumeAt=0,adN=0,skipBtn=null,inBreak=false;
 function startBreak(){if(q.get('nav')==='1')setTimeout(()=>{history.pushState({},'','/watch?v=other999&scenario=midroll&ads=1&skip=0');L('navigated')},2000);inBreak=true;resumeAt=v.currentTime;L('break start',+resumeAt.toFixed(2));p.classList.add('ad-showing');adN=0;startAd();}
 function startAd(){
@@ -40,8 +44,16 @@ v.addEventListener('ended',()=>{
   if(adN<nAds)startAd();else endBreak();
 });
 let midDone=false;
+// Like YouTube: seeking past an ad break's spot also starts that ad break.
+v.addEventListener('seeked',()=>{if(TWIN&&!inBreak&&!midDone&&q.get('v')!=='embedad'&&v.currentTime>=midAt&&v.src.includes('content')){midDone=true;startBreak();}});
 v.addEventListener('timeupdate',()=>{if(!inBreak&&!midDone&&SC!=='preroll'&&v.currentTime>=midAt){midDone=true;startBreak();}});
 v.muted=false;v.volume=0.8;const RATE=+(q.get('rate')||1);v.addEventListener('loadedmetadata',()=>{v.playbackRate=RATE});
-if(SC==='preroll'){setTimeout(()=>{resumeAt=0;startBreak();},800);}
+if(TWIN){
+  const vid=q.get('v'),T=parseFloat(q.get('t')||'0');
+  if(vid==='noembed'){p.remove();}
+  else if(vid==='embedad'){resumeAt=T;midDone=true;startBreak();}
+  else{v.src='/content.webm';v.addEventListener('loadedmetadata',()=>{v.currentTime=T;v.play().catch(()=>{})},{once:true});}
+}
+else if(SC==='preroll'){setTimeout(()=>{resumeAt=0;startBreak();},800);}
 else{v.src='/content.webm';v.play().catch(()=>{});}
 </script></body></html>

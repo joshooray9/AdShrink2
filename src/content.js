@@ -32,10 +32,9 @@
   let continuer = null, covering = false, adPausedByUser = false, coverId = null;
 
   // Keep watching only runs on the top page (never inside our own embed) on sites that support it.
-  const canContinue = () => isTop && !ourEmbed && cfg.keepWatching && !!adapter.embedUrl && !!window.AdShrinkContinue;
+  const canContinue = () => isTop && !ourEmbed && cfg.keepWatching && !!adapter.twinUrl && !!window.AdShrinkContinue;
   function getContinuer() {
-    if (!continuer) continuer = new window.AdShrinkContinue(adapter, { source: cfg.embedSource, debug: !!window.__adshrinkDebug });
-    continuer.opts.source = cfg.embedSource;
+    if (!continuer) continuer = new window.AdShrinkContinue(adapter, { debug: !!window.__adshrinkDebug });
     return continuer;
   }
 
@@ -180,6 +179,16 @@
     }
 
     const now = Date.now();
+    // Inside the twin, nobody watches its ads: get through them as fast as possible, even
+    // unskippable ones, so the twin is ready to cover for you. (Never done on the real page.)
+    if (ourEmbed && v) {
+      v.muted = true;
+      if (isFinite(v.duration) && v.duration > 0.3 && v.currentTime < v.duration - 0.3) v.currentTime = v.duration - 0.1;
+      else if (v.playbackRate < 16) v.playbackRate = 16;
+      const btn = adapter.findSkipButton(player);
+      if (btn) press(btn);
+      return;
+    }
     if (cfg.autoSkip && now - lastSkipTry > 400) {
       lastSkipTry = now;
       const btn = adapter.findSkipButton(player);
@@ -227,10 +236,11 @@
         lastContent = { id, t: v.currentTime, at: performance.now(), playing: !v.paused, rate: v.playbackRate || 1 };
       if (id && cfg.warmStandby) {
         const c = getContinuer();
-        c.standby(player, id);
+        c.standby(player, id, v ? v.currentTime : 0);
         if (cfg.prime) {
           if (v && !v.paused && v.currentTime > 2) c.prime(v.currentTime + 0.5);
           else if (!c.primedAt) c.prime(adapter.getStartTime()); // ready for a pre-roll ad too
+          else if (v && v.paused) c.primedAt = c.primedAt; // paused: nothing new to buffer
         }
       }
     }
