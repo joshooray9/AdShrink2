@@ -183,6 +183,8 @@
     // unskippable ones, so the twin is ready to cover for you. (Never done on the real page.)
     if (ourEmbed && v) {
       v.muted = true;
+      if (now - lastSkipTry < 300) return; // at most ~3 tries a second
+      lastSkipTry = now;
       if (isFinite(v.duration) && v.duration > 0.3 && v.currentTime < v.duration - 0.3) v.currentTime = v.duration - 0.1;
       else if (v.playbackRate < 16) v.playbackRate = 16;
       const btn = adapter.findSkipButton(player);
@@ -259,7 +261,12 @@
   // React the instant an ad starts or ends (the class on the player changes), not on the next tick,
   // so not even a fraction of a second of the ad is heard.
   let watched = null;
-  const mo = new MutationObserver(() => tick());
+  // Only act when the ad state actually flipped; anything else waits for the normal tick.
+  // (Reacting to every class change could feed itself: our own changes are class changes too.)
+  const mo = new MutationObserver(() => {
+    const p = adapter.getPlayer();
+    if (p && adapter.isAdPlaying(p) !== inAd) tick();
+  });
   setInterval(() => {
     const p = adapter.getPlayer();
     if (p && p !== watched) { mo.disconnect(); mo.observe(p, { attributes: true, attributeFilter: ["class"] }); watched = p; tick(); }
