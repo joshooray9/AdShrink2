@@ -11,7 +11,14 @@
 
   const isTop = window.top === window;
   const ourEmbed = adapter.isOurEmbed && adapter.isOurEmbed();
-  if (ourEmbed) document.documentElement.classList.add("adshrink-standby");
+  if (ourEmbed) {
+    document.documentElement.classList.add("adshrink-standby");
+    // The twin's page starts playing on its own, with sound. Silence it the instant any video
+    // in it plays or changes volume, unless AdShrink2 has it covering for you right now
+    // (events, unlike timers, aren't slowed down in background tabs).
+    const hushNow = (e) => { const v = e.target; if (v && v.tagName === "VIDEO" && v.dataset.adshrinkCover !== "1" && !v.muted) v.muted = true; };
+    for (const ev of ["play", "playing", "volumechange", "loadstart"]) document.addEventListener(ev, hushNow, true);
+  }
 
   const SCALE = { small: 0.28, medium: 0.42 };
   // Where the shrunk ad sits: 16px from the side, and clear of the control bar at the bottom.

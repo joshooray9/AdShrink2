@@ -50,6 +50,9 @@
       if (!v.muted) v.muted = true;
       if (!this.primingNow && !v.paused) v.pause();
     }
+    // Marks the twin's video as "covering for you" so AdShrink inside the twin lets it make sound.
+    set covering(on) { this._covering = on; const v = this.video(); if (v) v.dataset.adshrinkCover = on ? "1" : ""; }
+    get covering() { return this._covering; }
     inAd() { return this.adapter.isAdPlaying(this.player()); }
     get ready() { const v = this.video(); return !!(v && v.readyState >= 1 && isFinite(v.duration) && v.duration > 0 && !this.inAd()); }
     playing() { const v = this.video(); return !!(v && !v.paused && v.readyState >= 3 && !this.inAd()); }
@@ -128,7 +131,8 @@
       this.state = "covering"; this.viewer = viewer; this.startAt = now(); this.userPaused = false; this.shown = false;
       const tw = this.twin;
       const t0 = now();
-      while (!tw.ready && this.state === "covering" && now() - t0 < 8000) await sleep(30); // twin still loading, or in its own ad
+      // Twin still loading, or in its own ad.
+      while (!tw.ready && this.state === "covering" && now() - t0 < 8000) await waitFor(() => tw.ready || this.state !== "covering", 300, () => [tw.video(), tw.player()]);
       if (this.state !== "covering") return false; // the ad already ended
       if (!tw.ready) { this.log("twin not ready"); this.abort(); return false; }
       tw.covering = true;
@@ -138,7 +142,7 @@
       tw.play();
       const atSpot = () => { const v = tw.video(); return tw.playing() && v && !v.seeking && (viewer.live || Math.abs(tw.time() - t) < 0.75); };
       const t1 = now();
-      while (!atSpot() && this.state === "covering" && now() - t1 < 8000) await sleep(15);
+      await waitFor(() => atSpot() || this.state !== "covering", 8000, () => [tw.video(), tw.player()]);
       if (this.state !== "covering") return false;
       if (!tw.playing()) { this.abort(); return false; }
       tw.setVolume(viewer.muted ? 0 : viewer.volume);
@@ -176,24 +180,20 @@
       let m = null, tries = 0, seekAsked = 0, seekLatency = 0;
       const deadline = hs + 9000;
 
-      while (now() < deadline) {
-        m = getMain();
-        if (m && m.readyState >= 1 && isFinite(m.duration) && m.duration > 0) break;
-        if (m && viewer.live && m.readyState >= 1) break;
-        await sleep(30);
-      }
+      const mainReady = () => { m = getMain(); return !!(m && m.readyState >= 1 && (viewer.live || (isFinite(m.duration) && m.duration > 0))); };
+      while (!mainReady() && now() < deadline) await waitFor(mainReady, 300, () => [getMain(), this.host]);
       if (!m) { this.finish(null, "no main video"); return; }
       m.muted = true;
       if (viewer.live) { if (m.paused) { try { await m.play(); } catch (x) {} } this.finish(m, "live"); return; }
 
       while (now() < deadline) {
-        if (this.userPaused) { m.pause(); if (Math.abs(m.currentTime - tw.time()) > 0.05) { m.currentTime = tw.time(); await waitFor(() => !m.seeking, 4000); } break; }
+        if (this.userPaused) { m.pause(); if (Math.abs(m.currentTime - tw.time()) > 0.05) { m.currentTime = tw.time(); await waitFor(() => !m.seeking, 4000, [m]); } break; }
         if (!seekAsked || (tries < 3 && m.readyState >= 3 && !m.seeking && Math.abs(m.currentTime - tw.time()) > 0.6)) {
           tries++;
           const target = Math.min(tw.time() + this.lead, m.duration - 0.5);
           seekAsked = now();
           m.currentTime = target;
-          await waitFor(() => !m.seeking && m.readyState >= 3, 6000);
+          await waitFor(() => !m.seeking && m.readyState >= 3, 6000, [m]);
           seekLatency = (now() - seekAsked) / 1000;
           this.lead = Math.max(0.15, Math.min(2.5, 0.6 * this.lead + 0.4 * (seekLatency + 0.1)));
         }
@@ -204,7 +204,7 @@
           m.pause();
           await sleep(d * 1000);
           try { await m.play(); } catch (x) {}
-          await waitFor(() => !m.paused && m.readyState >= 3, 1500);
+          await waitFor(() => !m.paused && m.readyState >= 3, 1500, [m]);
           break;
         }
         if (tries >= 3) break;
@@ -247,10 +247,28 @@
     }
   }
 
-  function waitFor(cond, ms) {
+  // Wait until cond() is true (or ms pass). Checks on a short timer AND on every media event
+  // from the given videos and every class change on the given players, because browsers slow
+  // timers to about once a second in background tabs, but still deliver events right away.
+  const MEDIA_EVENTS = ["playing", "play", "pause", "seeked", "seeking", "canplay", "timeupdate", "loadedmetadata", "waiting"];
+  function waitFor(cond, ms, watch) {
     return new Promise((res) => {
-      const t0 = now();
-      const iv = setInterval(() => { if (cond() || now() - t0 > ms) { clearInterval(iv); res(); } }, 15);
+      const t0 = now(); let done = false, mo = null, iv = null;
+      const els = (typeof watch === "function" ? watch() : watch || []).filter(Boolean);
+      const check = () => {
+        if (done) return;
+        let ok = false; try { ok = cond(); } catch (e) {}
+        if (ok || now() - t0 > ms) {
+          done = true; clearInterval(iv); mo && mo.disconnect();
+          els.forEach((el) => MEDIA_EVENTS.forEach((ev) => el.removeEventListener(ev, check)));
+          res(ok);
+        }
+      };
+      els.forEach((el) => { if (el.tagName === "VIDEO") MEDIA_EVENTS.forEach((ev) => el.addEventListener(ev, check)); });
+      const players = els.filter((el) => el.tagName !== "VIDEO");
+      if (players.length) { mo = new MutationObserver(check); players.forEach((p) => mo.observe(p, { attributes: true, attributeFilter: ["class"] })); }
+      iv = setInterval(check, 15);
+      check();
     });
   }
 
