@@ -218,16 +218,9 @@
     // ad's end, but allows speeding one up.) The real page's ads are never sped up: you see
     // them, small, in the corner.
     if (ourEmbed && v) { v.muted = true; if (v.playbackRate !== 16) v.playbackRate = 16; return; }
-    if (cfg.autoSkip && now - lastSkipTry > 400) {
-      lastSkipTry = now;
-      const btn = adapter.findSkipButton(player);
-      if (btn) {
-        press(btn);
-        if (!skipAskedAt) skipAskedAt = now;
-        skippedThisAd = true;
-        // (No jumping the ad to its end: YouTube now resets that, which restarts the ad.)
-      }
-    }
+    // No fake clicks on YouTube's Skip button: YouTube ignores them, and they look like an ad
+    // blocker (its "ad blocker detected" warning appeared in a real test on Jan 1). The Skip
+    // button in the corner still works when YOU click it.
 
     if (badge) {
       const s = Math.round((now - adStart) / 1000);

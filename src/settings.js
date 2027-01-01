@@ -7,7 +7,7 @@
     size: "small",          // small | medium
     corner: "bottom-right", // bottom-right | bottom-left | top-right | top-left
     mute: true,
-    autoSkip: true,
+    autoSkip: false,
     keepWatching: true,     // AdShrink2: keep your video playing during the ad
     warmStandby: true,
     prime: true,            // keep the second player buffered near where you are (instant start)      // keep a paused second player ready so ads don't wait on a load

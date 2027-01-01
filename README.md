@@ -2,7 +2,7 @@
 
 **Your YouTube video keeps playing during ads.** The ad still plays, but tiny and muted in the corner, so it counts for the creator. Meanwhile your video carries on, with sound, from exactly where you were. When the ad ends, the real player takes over from the same spot. You never click anything.
 
-**Status:** v0.7.0, YouTube on the web. Measured on real YouTube (Dec 31, 2026):
+**Status:** v0.7.1, YouTube on the web. Measured on real YouTube (Dec 31, 2026):
 - The video was covered **24–42 ms** after a mid-roll ad started, on 3 of 3 ad breaks (one of the ads ran 14 minutes).
 - The handoff back was **0.014 s** off (v0.4.3).
 
@@ -22,7 +22,7 @@ The ad you see is never skipped, sped up or blocked. It just plays small and mut
 ## Install / update in Opera GX (1 minute)
 1. On GitHub, click **Code → Download ZIP**. Unzip it somewhere permanent, for example `Documents\AdShrink2`.
 2. Go to `opera://extensions` and turn on **Developer mode** (top right).
-3. **Remove the old AdShrink extension** (and any older AdShrink2 copy) so only AdShrink2 v0.7.0 runs. The old one fights AdShrink2; if it's still on, AdShrink2 shows a red warning on the video.
+3. **Remove the old AdShrink extension** (and any older AdShrink2 copy) so only AdShrink2 v0.7.1 runs. The old one fights AdShrink2; if it's still on, AdShrink2 shows a red warning on the video.
 4. Click **Load unpacked** and pick the folder that has `manifest.json` in it.
 5. To update later, replace the folder's files with the new ZIP, then click the **reload** arrow on AdShrink2's card. After that, reload any YouTube tab that's open.
 
@@ -34,7 +34,6 @@ The ad you see is never skipped, sped up or blocked. It just plays small and mut
 - Instant start: get the twin ready in the background (on)
 - Show smoothness numbers: a short note after each ad says how fast the video was covered and how far off the handoff was (on; turn off once you trust it)
 - Shrink size and corner
-- Try YouTube's Skip button too (harmless; YouTube ignores clicks from extensions)
 
 ## Code
 - `src/content.js`: the engine (site-agnostic).
