@@ -314,7 +314,10 @@
       this.state = "handing-off";
       let m = null, tries = 0, holds = 0, seekAsked = 0, seekLatency = 0;
       const trace = [];
-      const deadline = hs + 9000;
+      // The twin can keep playing as long as it takes, so don't hurry the swap: after a very long
+      // ad the real player can take 6+ s to load (seen on real YouTube), and swapping before
+      // it's in sync would jump your video back. Give it up to 30 s.
+      const deadline = hs + 30000;
 
       const mainReady = () => { m = getMain(); return !!(m && m.readyState >= 1 && (viewer.live || (isFinite(m.duration) && m.duration > 0))); };
       while (!mainReady() && now() < deadline) await waitFor(mainReady, 300, () => [getMain(), this.host]);
@@ -324,7 +327,7 @@
 
       while (now() < deadline) {
         if (this.userPaused) { m.pause(); if (Math.abs(m.currentTime - tw.time()) > 0.05) { m.currentTime = tw.time(); await waitFor(() => !m.seeking, 4000, [m]); } break; }
-        if (!seekAsked || (tries < 3 && m.readyState >= 3 && !m.seeking && Math.abs(m.currentTime - tw.time()) > 3)) {
+        if (!seekAsked || (tries < 5 && m.readyState >= 3 && !m.seeking && Math.abs(m.currentTime - tw.time()) > 3)) {
           tries++;
           const target = Math.min(tw.time() + this.lead, m.duration - 0.5);
           seekAsked = now();
@@ -334,6 +337,8 @@
           trace.push(["seek", +target.toFixed(2), +seekLatency.toFixed(3), +(m.currentTime - tw.time()).toFixed(3)]);
           this.lead = Math.max(0.15, Math.min(2.5, 0.6 * this.lead + 0.4 * (seekLatency + 0.1)));
         }
+        // Still loading or seeking: wait for it (the twin keeps you covered meanwhile).
+        if (m.seeking || m.readyState < 3) { await waitFor(() => !m.seeking && m.readyState >= 3, 1000, [m]); continue; }
         if (m.paused && !m.ended) { try { await m.play(); } catch (x) {} }
         const d = m.currentTime - tw.time(); // >0: real player is ahead of the twin
         if (Math.abs(d) <= 0.08) break;
@@ -355,7 +360,7 @@
           trace.push(["rate", +d.toFixed(3), r, +(m.currentTime - tw.time()).toFixed(3)]);
           continue;
         }
-        if (tries >= 3 || holds >= 3) break;
+        if (tries >= 5 || holds >= 3) break;
         await sleep(30);
       }
       this.finish(m, "ok", { seekLatency, tries, holds, drift: +(m.currentTime - tw.time()).toFixed(3), trace });

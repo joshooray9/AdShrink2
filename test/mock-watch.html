@@ -38,7 +38,7 @@ function startAd(){
 }
 function endBreak(){
   inBreak=false;skipBtn&&skipBtn.remove();p.classList.remove('ad-showing');
-  v.src='/content.webm';L('content resumes',+resumeAt.toFixed(2));
+  v.src='/content.webm'+(q.get('slowafter')&&!TWIN?'?slow='+q.get('slowafter'):'');L('content resumes',+resumeAt.toFixed(2));
   v.addEventListener('loadedmetadata',function f(){v.removeEventListener('loadedmetadata',f);v.currentTime=resumeAt;v.play().catch(()=>{});});
 }
 v.addEventListener('ended',()=>{

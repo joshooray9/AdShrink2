@@ -22,6 +22,9 @@ def serve(route):
         if path == name:
             body = FILES[name]
             time.sleep(LATENCY)
+            # ?slow=N: this request takes N more seconds (a real player reloading after a long ad).
+            if "slow=" in url:
+                time.sleep(float(url.split("slow=")[1].split("&")[0]))
             rng = route.request.headers.get("range")
             if rng and rng.startswith("bytes="):
                 a, _, b = rng[6:].partition("-")
@@ -130,6 +133,9 @@ SCENARIOS = {
     # Clicking another video (YouTube changes videos without reloading); it starts with a pre-roll.
     "spa-preroll-hover": ("scenario=midroll&mid=200&ads=1&spa=1", 14),
     "spa-preroll-click": ("scenario=midroll&mid=200&ads=1&spa=1", 14),
+    # After the ad, the real player takes seconds to load again (seen after a 72-minute ad on real
+    # YouTube). The twin must keep going until the real player is really in sync.
+    "slow-after-ad": ("scenario=midroll&ads=1&skip=0&slowafter=7", 44),
     # Covering starts, and that sets off the twin's own break before it's shown.
     "twin-break-at-spot": ("scenario=midroll&ads=1&skip=0", 34),
     # The twin hits its OWN ad break while it's on screen covering for you.
