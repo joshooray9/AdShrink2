@@ -259,7 +259,7 @@
 
       while (now() < deadline) {
         if (this.userPaused) { m.pause(); if (Math.abs(m.currentTime - tw.time()) > 0.05) { m.currentTime = tw.time(); await waitFor(() => !m.seeking, 4000, [m]); } break; }
-        if (!seekAsked || (tries < 3 && m.readyState >= 3 && !m.seeking && Math.abs(m.currentTime - tw.time()) > 0.6)) {
+        if (!seekAsked || (tries < 3 && m.readyState >= 3 && !m.seeking && Math.abs(m.currentTime - tw.time()) > 3)) {
           tries++;
           const target = Math.min(tw.time() + this.lead, m.duration - 0.5);
           seekAsked = now();
@@ -272,31 +272,25 @@
         if (m.paused && !m.ended) { try { await m.play(); } catch (x) {} }
         const d = m.currentTime - tw.time(); // >0: real player is ahead of the twin
         if (Math.abs(d) <= 0.08) break;
-        if (d > 0 && d < 3 && holds < 4) {
-          // The real player is a little ahead: hold it (muted, hidden) until the twin catches up.
-          // Poll the twin's clock rather than trusting a timer, and re-measure afterwards.
+        if (Math.abs(d) < 3 && holds < 3) {
+          // Close a small gap by briefly playing the (hidden, muted) real player slower or faster.
+          // (Pausing it doesn't work on real YouTube: its player starts the video again at once.)
+          // Slow down at 0.5x when ahead, speed up to 2x when behind, then back to your speed.
           holds++;
-          m.pause();
-          const until = now() + d * 1000 + 1500;
-          while (now() < until && tw.time() < m.currentTime - 0.02) await sleep(10);
-          try { await m.play(); } catch (x) {}
-          await waitFor(() => !m.paused && m.readyState >= 3, 1500, [m]);
-          trace.push(["hold", +d.toFixed(3), +(m.currentTime - tw.time()).toFixed(3)]);
+          const base = viewer.rate || 1, r = d > 0 ? base * 0.5 : base * 2;
+          m.playbackRate = r;
+          const until = now() + (Math.abs(d) / Math.abs(base - r)) * 1000 + 1500;
+          let dd = d;
+          while (now() < until) {
+            await sleep(10);
+            dd = m.currentTime - tw.time();
+            if (d > 0 ? dd <= 0.015 : dd >= -0.015) break;
+          }
+          m.playbackRate = base;
+          trace.push(["rate", +d.toFixed(3), r, +(m.currentTime - tw.time()).toFixed(3)]);
           continue;
         }
-        if (d < 0 && tries < 3 && m.readyState >= 3 && !m.seeking) {
-          // The real player landed behind the twin: aim further ahead and seek again.
-          this.lead = Math.min(2.5, this.lead - d + 0.1);
-          tries++;
-          const target = Math.min(tw.time() + this.lead, m.duration - 0.5);
-          seekAsked = now();
-          m.currentTime = target;
-          await waitFor(() => !m.seeking && m.readyState >= 3, 6000, [m]);
-          seekLatency = (now() - seekAsked) / 1000;
-          trace.push(["reseek", +target.toFixed(2), +seekLatency.toFixed(3), +(m.currentTime - tw.time()).toFixed(3)]);
-          continue;
-        }
-        if (tries >= 3 || holds >= 4) break;
+        if (tries >= 3 || holds >= 3) break;
         await sleep(30);
       }
       this.finish(m, "ok", { seekLatency, tries, holds, drift: +(m.currentTime - tw.time()).toFixed(3), trace });

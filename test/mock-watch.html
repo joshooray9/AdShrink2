@@ -52,6 +52,8 @@ v.addEventListener('timeupdate',()=>{if(!inBreak&&!midDone&&SC!=='preroll'&&v.cu
 // v=twinbreak: the twin has a second ad break 4s after the first, which it hits while covering.
 let mid2Done=false;
 v.addEventListener('timeupdate',()=>{if(TWIN&&q.get('v')==='twinbreak'&&!inBreak&&!mid2Done&&v.src.includes('content')&&v.currentTime>=midAt+4){mid2Done=true;startBreak();}});
+// Like real YouTube: if a script pauses the video (not the viewer's pause button), its player starts it again.
+if(!TWIN)v.addEventListener('pause',()=>{if(!inBreak&&!v.ended&&!p.classList.contains('paused-mode'))setTimeout(()=>v.play().catch(()=>{}),0);});
 v.muted=false;v.volume=0.8;const RATE=+(q.get('rate')||1);v.addEventListener('loadedmetadata',()=>{v.playbackRate=RATE});
 if(TWIN){
   const vid=q.get('v'),T=parseFloat(q.get('t')||'0');

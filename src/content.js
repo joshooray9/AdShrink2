@@ -209,8 +209,7 @@
     if (badge) {
       const s = Math.round((now - adStart) / 1000);
       badge.textContent = covering ? "AdShrink2: ad shrunk · your video keeps playing"
-        : skipAskedAt ? "AdShrink: skipping ad…"
-        : `AdShrink: ad shrunk · ${s}s` + (cfg.autoSkip ? " · will skip when allowed" : "");
+        : `AdShrink2: ad shrunk · ${s}s`;
     }
   }
 
