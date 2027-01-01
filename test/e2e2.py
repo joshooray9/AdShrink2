@@ -42,10 +42,10 @@ SAMPLER = """() => {
   const t0 = 0; // same clock as the mock page's log (time since page load)
   setInterval(() => {
     const p = document.getElementById('movie_player'), m = p.querySelector('video.html5-main-video');
-    const f = p.querySelector('iframe.adshrink-embed');
+    const f = p.querySelector('iframe.as2-embed');
     let ev = null; try { ev = f && f.contentDocument && f.contentDocument.querySelector('#movie_player video'); } catch (e) {}
     try { if (ev && f.contentDocument.querySelector('#movie_player').classList.contains('ad-showing')) ev = null; } catch (e) {}
-    const embedShown = !!(f && f.classList.contains('adshrink-embed-on') && !f.classList.contains('adshrink-embed-fading') && getComputedStyle(f).visibility === 'visible');
+    const embedShown = !!(f && f.classList.contains('as2-embed-on') && !f.classList.contains('as2-embed-fading') && getComputedStyle(f).visibility === 'visible');
     const ad = p.classList.contains('ad-showing');
     let view = null, t = null;
     if (embedShown && ev && ev.readyState >= 2) { view = 'embed'; t = ev.currentTime; }
@@ -64,7 +64,7 @@ SAMPLER = """() => {
     if (ad && embedShown) { const r = m.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); adVisible = el === m; }
     // Is the twin's OWN ad showing full-size to the viewer (not hidden behind the still frame)?
     let twinAdSeen = false;
-    try { const tp = f && f.contentDocument.querySelector('#movie_player'); const fz = p.querySelector('canvas.adshrink-freeze-on');
+    try { const tp = f && f.contentDocument.querySelector('#movie_player'); const fz = p.querySelector('canvas.as2-freeze-on');
           twinAdSeen = !!(embedShown && tp && tp.classList.contains('ad-showing') && !fz); } catch (e) {}
     window.samples.push([Math.round(performance.now() - t0), view, t == null ? null : +t.toFixed(3), mainAudible || embedAudible, adAudible, off, adVisible, twinAdSeen]);
   }, 40);
@@ -164,6 +164,8 @@ def extension_id(path):
     h = hashlib.sha256(os.path.realpath(path).encode()).hexdigest()[:32]
     return "".join(chr(ord("a") + int(c, 16)) for c in h)
 
+EXTS = ROOT + (("," + os.environ["ADSHRINK_OLD"]) if os.environ.get("ADSHRINK_OLD") else "")
+
 def run(name, browser_ctx_factory):
     global RATE
     q, secs = SCENARIOS[name]
@@ -194,7 +196,7 @@ def main():
     with sync_playwright() as p:
         def factory():
             c = p.chromium.launch_persistent_context(tempfile.mkdtemp(), headless=False, viewport={"width": 1300, "height": 600},
-                args=["--headless=new", f"--disable-extensions-except={ROOT}", f"--load-extension={ROOT}",
+                args=["--headless=new", f"--disable-extensions-except={EXTS}", f"--load-extension={EXTS}",
                       "--autoplay-policy=no-user-gesture-required"])
             c.route("https://www.youtube.com/**", serve)
             c.route("https://www.youtube-nocookie.com/**", serve)

@@ -28,7 +28,7 @@
       this.destroyFrame();
       this.videoId = videoId; this.err = null; this.loadedAt = now();
       const f = document.createElement("iframe");
-      f.className = "adshrink-embed";
+      f.className = "as2-embed";
       f.name = TWIN_NAME; // tells AdShrink inside the twin to show only the player
       f.allow = "autoplay; encrypted-media; picture-in-picture";
       f.setAttribute("aria-hidden", "true");
@@ -91,7 +91,7 @@
     setRate(r) { this.rate = r; const v = this.video(); if (v && !this.inAd()) v.playbackRate = r; }
     setVolume(x) { x = Math.max(0, Math.min(1, x)); this.vol = x; const v = this.video(); if (v && !this.inAd()) { v.volume = x; v.muted = x === 0; } }
     show(on) {
-      if (this.frame) { this.frame.classList.toggle("adshrink-embed-on", on); if (!on) { this.frame.style.visibility = ""; this.hiddenForAd = false; } }
+      if (this.frame) { this.frame.classList.toggle("as2-embed-on", on); if (!on) { this.frame.style.visibility = ""; this.hiddenForAd = false; } }
       if (!on) this.freeze(false);
     }
     // A still of the twin's latest frame of your video, kept ready in case the twin hits its own ad.
@@ -100,7 +100,7 @@
       if (!v.videoWidth) return;
       if (!this.canvas) {
         const c = document.createElement("canvas");
-        c.className = "adshrink-freeze"; c.setAttribute("aria-hidden", "true");
+        c.className = "as2-freeze"; c.setAttribute("aria-hidden", "true");
         this.host.appendChild(c); this.canvas = c;
         if (this.rect) this.place(this.rect);
       }
@@ -111,9 +111,9 @@
     freeze(on) {
       if (on && !this.hasSnap) return;
       this.frozen = on;
-      if (this.canvas) this.canvas.classList.toggle("adshrink-freeze-on", on);
+      if (this.canvas) this.canvas.classList.toggle("as2-freeze-on", on);
     }
-    fade(on) { if (this.frame) this.frame.classList.toggle("adshrink-embed-fading", !on); }
+    fade(on) { if (this.frame) this.frame.classList.toggle("as2-embed-fading", !on); }
     // Sit exactly where the real video sits (same size, same place), so swapping is invisible.
     place(r) {
       if (!this.frame || !r) return;
@@ -236,7 +236,7 @@
       const winner = () => racers.find((r) => r.ready) || null;
       while (!winner() && this.state === "covering" && now() - t0 < 240000) {
         const stuck = racers.every((r) => r.inAd() || (!r.ready && now() - (r.loadedAt || 0) > 2500));
-        if (racers.length < maxRacers && (tw.inAd() || now() - t0 > 1500) && stuck && now() - (this.lastRacerAt || 0) > 600) {
+        if (racers.length < maxRacers && (tw.inAd() || now() - t0 > 1500) && stuck && now() - (this.lastRacerAt || 0) > 250) {
           const r = new Twin(this.adapter, this.host);
           r.load(videoId, t);
           racers.push(r); this.lastRacerAt = now(); info.extra++;
@@ -247,7 +247,7 @@
       }
       const w = winner();
       for (const r of racers) if (r !== w && r !== tw) r.destroy();
-      if (w && w !== tw) { tw.destroy(); this.twin = w; info.usedCopy = racers.indexOf(w) + 1; }
+      if (w && w !== tw) { if (tw.rect) w.place(tw.rect); tw.destroy(); this.twin = w; info.usedCopy = racers.indexOf(w) + 1; }
       info.readyMs = Math.round(now() - t0); info.twinAdMs = Math.round(adMs);
       if (this.state !== "covering") return false; // the ad already ended
       return this.cover(t, viewer, info);

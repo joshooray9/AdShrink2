@@ -10,8 +10,8 @@ URL = sys.argv[1] if len(sys.argv) > 1 else "https://www.youtube.com/watch?v=jNQ
 os.makedirs(OUT, exist_ok=True)
 
 STATE_JS = """()=>{const p=document.querySelector('#movie_player'),v=p&&p.querySelector('video');
- return p?{ad:p.classList.contains('ad-showing'),shrunk:p.classList.contains('adshrink-active'),
- muted:v?v.muted:null,badge:(p.querySelector('.adshrink-badge')||{}).textContent||null,t:v?Math.round(v.currentTime):null}:null}"""
+ return p?{ad:p.classList.contains('ad-showing'),shrunk:p.classList.contains('as2-active'),
+ muted:v?v.muted:null,badge:(p.querySelector('.as2-badge')||{}).textContent||null,t:v?Math.round(v.currentTime):null}:null}"""
 
 with sync_playwright() as p:
     ctx = p.chromium.launch_persistent_context(tempfile.mkdtemp(), headless=False,

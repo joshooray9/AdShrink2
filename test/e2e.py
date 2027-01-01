@@ -36,9 +36,9 @@ with sync_playwright() as p:
     pg.wait_for_timeout(1400)
     st = pg.evaluate("""()=>{const p=document.getElementById('movie_player'),v=p.querySelector('video');
       const pr=p.getBoundingClientRect(),vr=v.getBoundingClientRect();
-      return {active:p.classList.contains('adshrink-active'),muted:v.muted,
+      return {active:p.classList.contains('as2-active'),muted:v.muted,
               right:Math.round(pr.right-vr.right),bottom:Math.round(pr.bottom-vr.bottom),share:+(vr.width/pr.width).toFixed(2),
-              badge:!!p.querySelector('.adshrink-badge')}}""")
+              badge:!!p.querySelector('.as2-badge')}}""")
     print(json.dumps(st))
     pg.screenshot(path="/tmp/adshrink-during.png")
     check("ad shrunk", st["active"])
@@ -48,7 +48,7 @@ with sync_playwright() as p:
     check("badge shown", st["badge"])
     pg.wait_for_timeout(17500)
     st2 = pg.evaluate("""()=>{const p=document.getElementById('movie_player'),v=p.querySelector('video');
-      return {adShowing:p.classList.contains('ad-showing'),active:p.classList.contains('adshrink-active'),muted:v.muted,log:window.log,badge:!!p.querySelector('.adshrink-badge')}}""")
+      return {adShowing:p.classList.contains('ad-showing'),active:p.classList.contains('as2-active'),muted:v.muted,log:window.log,badge:!!p.querySelector('.as2-badge')}}""")
     events = {m: t for m, t in st2["log"]}
     print(json.dumps(st2["log"]))
     # Since v0.4 the ads are never skipped or sped up on the real page (YouTube resets any jump,

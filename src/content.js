@@ -12,7 +12,7 @@
   const isTop = window.top === window;
   const ourEmbed = adapter.isOurEmbed && adapter.isOurEmbed();
   if (ourEmbed) {
-    document.documentElement.classList.add("adshrink-standby");
+    document.documentElement.classList.add("as2-standby");
     // The twin's page starts playing on its own, with sound. Silence it the instant any video
     // in it plays or changes volume, unless AdShrink2 has it covering for you right now
     // (events, unlike timers, aren't slowed down in background tabs).
@@ -75,7 +75,7 @@
 
   function makeBadge() {
     const b = document.createElement("div");
-    b.className = "adshrink-badge";
+    b.className = "as2-badge";
     b.setAttribute("role", "status");
     b.textContent = "AdShrink: ad shrunk";
     return b;
@@ -83,10 +83,10 @@
 
   function applyLook() {
     if (!player) return;
-    player.classList.toggle("adshrink-active", !!cfg.shrink);
-    player.style.setProperty("--adshrink-scale", String(SCALE[cfg.size] || SCALE.small));
+    player.classList.toggle("as2-active", !!cfg.shrink);
+    player.style.setProperty("--as2-scale", String(SCALE[cfg.size] || SCALE.small));
     const c = CORNER[cfg.corner] || CORNER["bottom-right"];
-    for (const k in c) player.style.setProperty("--adshrink-" + k, c[k]);
+    for (const k in c) player.style.setProperty("--as2-" + k, c[k]);
     const v = adapter.getVideo(player);
     if (v) v.muted = true; // the ad is always silent
   }
@@ -100,7 +100,7 @@
       saved = { muted: !!vw.muted, rate: vw.rate || 1, volume: vw.volume == null ? 1 : vw.volume };
       if (!badge) badge = makeBadge();
       player.appendChild(badge);
-      player.classList.add("adshrink-in-ad", "adshrink-covering");
+      player.classList.add("as2-in-ad", "as2-covering");
       covering = true;
       applyLook();
       return;
@@ -110,7 +110,7 @@
     if (!saved && v) saved = { muted: v.muted, rate: v.playbackRate || 1, volume: v.volume };
     if (!badge) badge = makeBadge();
     player.appendChild(badge);
-    player.classList.add("adshrink-in-ad");
+    player.classList.add("as2-in-ad");
 
     covering = false;
     if (canContinue()) {
@@ -125,11 +125,11 @@
       const atEnd = lastContent && lastContent.dur && t > lastContent.dur - 1.5;
       if (id && !atEnd) {
         covering = true; coverId = id;
-        player.classList.add("adshrink-covering");
+        player.classList.add("as2-covering");
         getContinuer().place(adapter.videoRect && adapter.videoRect(player));
         getContinuer().begin(player, id, t, { muted: saved ? saved.muted : false, volume: saved ? saved.volume : 1, rate: saved ? saved.rate : 1, live })
           .then((ok) => {
-            if (!ok && inAd) { covering = false; player && player.classList.remove("adshrink-covering"); applyLook(); }
+            if (!ok && inAd) { covering = false; player && player.classList.remove("as2-covering"); applyLook(); }
           });
       }
     }
@@ -148,7 +148,7 @@
     }
     covering = false;
     if (player) {
-      player.classList.remove("adshrink-active", "adshrink-in-ad");
+      player.classList.remove("as2-active", "as2-in-ad");
       const v = adapter.getVideo(player);
       if (v && saved) {
         v.playbackRate = saved.rate;
@@ -163,12 +163,12 @@
         return pl && !adapter.isAdPlaying(pl) ? adapter.getVideo(pl) : null;
       }).then(() => {
         if (continuer.state !== "idle") return; // covering again (another ad started meanwhile)
-        p && p.classList.remove("adshrink-covering");
+        p && p.classList.remove("as2-covering");
         // Test builds: briefly show how smooth it was, so you can report real-YouTube numbers.
         const r = continuer.last;
         if (cfg.showStats && p && r) {
           const toast = makeBadge();
-          toast.classList.add("adshrink-stats");
+          toast.classList.add("as2-stats");
           toast.textContent = r.why === "ok"
             ? `AdShrink2 · covered in ${(r.coverDelay / 1000).toFixed(2)}s · handoff off by ${Math.abs(r.drift || 0).toFixed(2)}s`
             : `AdShrink2 · ${r.why}`;
@@ -177,7 +177,7 @@
         }
       });
     } else if (player) {
-      player.classList.remove("adshrink-covering");
+      player.classList.remove("as2-covering");
     }
     if (!wasCovering && player) { const v = adapter.getVideo(player); if (v && saved) v.muted = saved.muted; }
     saved = null;
@@ -236,9 +236,26 @@
     }
   }
 
+  // The old AdShrink extension (v1) fights this one: it jumps ads (YouTube restarts them) and its
+  // look covers the twin. Seen on a real test in Opera GX, Jan 1. If it's on, say so plainly.
+  let oldWarned = false;
+  function warnIfOldAdShrink(p) {
+    if (oldWarned || !isTop || ourEmbed || !p) return;
+    const old = document.querySelector(".adshrink-badge") || p.classList.contains("adshrink-active") || p.classList.contains("adshrink-in-ad");
+    if (!old) return;
+    oldWarned = true;
+    const w = document.createElement("div");
+    w.className = "as2-badge as2-warning";
+    w.setAttribute("role", "alert");
+    w.textContent = "AdShrink2: the OLD AdShrink extension is also on and breaks this. Turn it off in your browser's extensions page, then reload.";
+    p.appendChild(w);
+    try { console.warn("[AdShrink2] old AdShrink extension detected"); } catch (e) {}
+  }
+
   function tick() {
     if (!cfg.enabled) return;
     const p = adapter.getPlayer();
+    warnIfOldAdShrink(p);
     if (p !== player) {
       // The page swapped players (navigation in a single-page app).
       if (inAd) exitAd(true);

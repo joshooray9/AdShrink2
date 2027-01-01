@@ -2,30 +2,30 @@
 /* Sites size the video element with inline styles (and it often doesn't fill the player),
    so instead of scaling it we place it ourselves: a fixed share of the player's width,
    pinned to the chosen corner and clear of the player's control bar. */
-.adshrink-active .html5-video-container {
+.as2-active .html5-video-container {
   position: absolute !important;
   inset: 0 !important;
 }
-.adshrink-active video {
+.as2-active video {
   position: absolute !important;
-  width: calc(var(--adshrink-scale, 0.28) * 100%) !important;
+  width: calc(var(--as2-scale, 0.28) * 100%) !important;
   height: auto !important;
   aspect-ratio: 16 / 9;
   object-fit: contain !important;
   background: #000 !important;
-  left: var(--adshrink-left, auto) !important;
-  right: var(--adshrink-right, 16px) !important;
-  top: var(--adshrink-top, auto) !important;
-  bottom: var(--adshrink-bottom, 72px) !important;
+  left: var(--as2-left, auto) !important;
+  right: var(--as2-right, 16px) !important;
+  top: var(--as2-top, auto) !important;
+  bottom: var(--as2-bottom, 72px) !important;
   transform: none !important;
   border-radius: 12px !important;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55) !important;
   z-index: 20 !important;
 }
-.adshrink-in-ad {
+.as2-in-ad {
   background: #0d0f14 !important;
 }
-.adshrink-badge {
+.as2-badge {
   position: absolute;
   top: 12px;
   left: 12px;
@@ -38,11 +38,11 @@
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .adshrink-active video { transition: none !important; }
+  .as2-active video { transition: none !important; }
 }
 
 /* AdShrink2: the second player that keeps your video going during the ad. */
-.adshrink-embed {
+.as2-embed {
   position: absolute;
   left: 0;
   top: 0;
@@ -57,40 +57,43 @@
   transition: opacity 0.2s linear;
 }
 /* Clicks on your video go to the second player (pause/play), never through to the ad. */
-.adshrink-embed.adshrink-embed-on { visibility: visible; opacity: 1; pointer-events: auto; }
-.adshrink-embed.adshrink-embed-on.adshrink-embed-fading { opacity: 0; }
+.as2-embed.as2-embed-on { visibility: visible; opacity: 1; pointer-events: auto; }
+.as2-embed.as2-embed-on.as2-embed-fading { opacity: 0; }
 /* While covering, hide YouTube's ad text overlays except the Skip button area. */
-.adshrink-covering .ytp-ad-player-overlay-layout__player-card-container,
-.adshrink-covering .ytp-ad-player-overlay-instream-info,
-.adshrink-covering .ytp-ad-visit-advertiser-button { opacity: 0.35; }
+.as2-covering .ytp-ad-player-overlay-layout__player-card-container,
+.as2-covering .ytp-ad-player-overlay-instream-info,
+.as2-covering .ytp-ad-visit-advertiser-button { opacity: 0.35; }
 /* Inside the twin (the hidden copy of the watch page): show only the video, filling the frame. */
-html.adshrink-standby, html.adshrink-standby body { overflow: hidden !important; background: #000 !important; }
-html.adshrink-standby ytd-masthead, html.adshrink-standby #masthead-container,
-html.adshrink-standby #secondary, html.adshrink-standby #below, html.adshrink-standby #comments,
-html.adshrink-standby ytd-watch-metadata, html.adshrink-standby tp-yt-app-drawer,
-html.adshrink-standby .ytp-chrome-top, html.adshrink-standby .ytp-chrome-bottom,
-html.adshrink-standby .ytp-gradient-top, html.adshrink-standby .ytp-gradient-bottom,
-html.adshrink-standby .ytp-pause-overlay, html.adshrink-standby .ytp-watermark,
-html.adshrink-standby .ytp-large-play-button, html.adshrink-standby .ytp-ce-element,
-html.adshrink-standby .ytp-cards-teaser, html.adshrink-standby .ytp-paid-content-overlay,
-html.adshrink-standby .ytp-spinner, html.adshrink-standby .ytp-cued-thumbnail-overlay,
-html.adshrink-standby .ytp-autonav-endscreen-countdown-overlay, html.adshrink-standby .html5-endscreen,
-html.adshrink-standby .ytp-iv-player-content, html.adshrink-standby .ytp-caption-window-container,
-html.adshrink-standby .adshrink-badge { display: none !important; }
-html.adshrink-standby #movie_player, html.adshrink-standby .html5-video-player {
+html.as2-standby, html.as2-standby body { overflow: hidden !important; background: #000 !important; }
+html.as2-standby ytd-masthead, html.as2-standby #masthead-container,
+html.as2-standby #secondary, html.as2-standby #below, html.as2-standby #comments,
+html.as2-standby ytd-watch-metadata, html.as2-standby tp-yt-app-drawer,
+html.as2-standby .ytp-chrome-top, html.as2-standby .ytp-chrome-bottom,
+html.as2-standby .ytp-gradient-top, html.as2-standby .ytp-gradient-bottom,
+html.as2-standby .ytp-pause-overlay, html.as2-standby .ytp-watermark,
+html.as2-standby .ytp-large-play-button, html.as2-standby .ytp-ce-element,
+html.as2-standby .ytp-cards-teaser, html.as2-standby .ytp-paid-content-overlay,
+html.as2-standby .ytp-spinner, html.as2-standby .ytp-cued-thumbnail-overlay,
+html.as2-standby .ytp-autonav-endscreen-countdown-overlay, html.as2-standby .html5-endscreen,
+html.as2-standby .ytp-iv-player-content, html.as2-standby .ytp-caption-window-container,
+html.as2-standby .as2-badge { display: none !important; }
+html.as2-standby #movie_player, html.as2-standby .html5-video-player {
   position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important;
   z-index: 2147483647 !important; background: #000 !important;
 }
-html.adshrink-standby #movie_player video {
+html.as2-standby #movie_player video {
   left: 0 !important; top: 0 !important; width: 100vw !important; height: 100vh !important; object-fit: contain !important;
 }
 /* YouTube's video container has z-index 10, so the shrunk ad inside it has to be lifted
    above the twin (15) as a whole. Its empty area is transparent, so the twin shows around it. */
-.adshrink-active.adshrink-covering .html5-video-container { z-index: 16 !important; pointer-events: none; }
-.adshrink-active.adshrink-covering .html5-video-container video { pointer-events: auto; }
+.as2-active.as2-covering .html5-video-container { z-index: 16 !important; pointer-events: none; }
+.as2-active.as2-covering .html5-video-container video { pointer-events: auto; }
 /* While the twin is covering, the real player's loading spinner would show on top of it. */
-.adshrink-covering .ytp-spinner, .adshrink-covering .ytp-spinner-container { display: none !important; }
+.as2-covering .ytp-spinner, .as2-covering .ytp-spinner-container { display: none !important; }
 
 /* Still frame of your video, shown only if the twin hits its own ad while covering (about 1-2s). */
-.adshrink-freeze{position:absolute;z-index:15;display:none;pointer-events:none;object-fit:contain;background:#000}
-.adshrink-freeze.adshrink-freeze-on{display:block}
+.as2-freeze{position:absolute;z-index:15;display:none;pointer-events:none;object-fit:contain;background:#000}
+.as2-freeze.as2-freeze-on{display:block}
+
+/* Shown when the old AdShrink extension is also running (it breaks AdShrink2). */
+.as2-badge.as2-warning{top:auto;bottom:80px;left:12px;right:12px;background:#b91c1c;font-size:14px;white-space:normal;z-index:80}
