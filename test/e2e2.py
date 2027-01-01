@@ -59,7 +59,11 @@ SAMPLER = """() => {
     // Is the shrunk ad actually visible (on top), not hidden under the twin?
     let adVisible = null;
     if (ad && embedShown) { const r = m.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); adVisible = el === m; }
-    window.samples.push([Math.round(performance.now() - t0), view, t == null ? null : +t.toFixed(3), mainAudible || embedAudible, adAudible, off, adVisible]);
+    // Is the twin's OWN ad showing full-size to the viewer (not hidden behind the still frame)?
+    let twinAdSeen = false;
+    try { const tp = f && f.contentDocument.querySelector('#movie_player'); const fz = p.querySelector('canvas.adshrink-freeze-on');
+          twinAdSeen = !!(embedShown && tp && tp.classList.contains('ad-showing') && !fz); } catch (e) {}
+    window.samples.push([Math.round(performance.now() - t0), view, t == null ? null : +t.toFixed(3), mainAudible || embedAudible, adAudible, off, adVisible, twinAdSeen]);
   }, 40);
 }"""
 
@@ -104,6 +108,7 @@ def analyze(samples, log):
     res["shrunk_ad_visible"] = (all(vis) if vis else None)
     offs = [s[5] for s in samples if len(s) > 5 and s[5] is not None]
     res["max_layout_offset_px"] = round(max(offs), 1) if offs else None
+    res["twin_ad_seen_ms"] = 40 * sum(1 for s in samples if len(s) > 7 and s[7])
     last = samples[-1]
     res["end_view"], res["end_t"], res["end_audible"] = last[1], last[2], last[3]
     return res
@@ -118,8 +123,10 @@ SCENARIOS = {
     "embed-has-own-ad": ("scenario=midroll&ads=1&skip=0", 34),
     "navigate-during-ad": ("scenario=midroll&ads=1&skip=0&nav=1", 34),
     "speed-1.5x": ("scenario=midroll&ads=1&skip=0&rate=1.5", 28),
+    # The twin hits its OWN ad break while it's on screen covering for you.
+    "twin-break-while-covering": ("scenario=midroll&ads=1&skip=0", 34),
 }
-VIDEO = {"noembed": "noembed", "embed-has-own-ad": "embedad"}
+VIDEO = {"noembed": "noembed", "embed-has-own-ad": "embedad", "twin-break-while-covering": "twinbreak"}
 SETTINGS = {}
 
 def extension_id(path):
@@ -183,7 +190,10 @@ def main():
             ro = r["resume_offset_s"]
             check(f"picks up where you were, within 0.5s (got {ro})", ro is not None and -0.3 <= ro <= 0.5)
             check(f"no other glitches", not [j for j in r["jumps"] if j[0].startswith("glitch") or "->embed" in j[0] and False])
-            check(f"sound never drops > 400ms (got {r['longest_silence_ms']}ms)", r["longest_silence_ms"] <= 400)
+            # Rare case: the twin hits its own ad mid-cover; it's burned at 16x behind a still frame.
+            sl = 1200 if n == "twin-break-while-covering" else 400
+            check(f"sound never drops > {sl}ms (got {r['longest_silence_ms']}ms)", r["longest_silence_ms"] <= sl)
+            check(f"the twin's own ad is never shown to you (got {r['twin_ad_seen_ms']}ms)", r["twin_ad_seen_ms"] <= 120)
             check("the shrunk ad stays visible in the corner, above your video", r["shrunk_ad_visible"] is not False)
             lo = r["max_layout_offset_px"]
             check(f"second player sits exactly over the real video (off by {lo}px)", lo is not None and lo <= 1)

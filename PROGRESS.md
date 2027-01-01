@@ -40,3 +40,5 @@ per video request unless noted). Real-YouTube numbers still need a test on your 
 - 19:21 **First real mid-roll on real YouTube fully covered**: ad shrunk and muted in 26 ms, your video kept playing with sound through two ads (30s + 15s).
 - 19:22 Handoff back took ~5s (the real player had to load after the ad, the twin kept playing meanwhile) and landed 1.35s off. Fixed: the real player is now held until the twin's clock catches up and re-measured, up to 4 times.
 - 19:29 Removed music entirely. Removed ad-jumping. v1 tests updated (ads now play through, not skipped). Both test suites pass.
+- 19:38 Second real mid-roll covered in 24 ms. It was a **14-minute ad**; your video kept playing the whole time from the twin, with sound.
+- 19:38 New rare case handled: if the twin hits its *own* ad while on screen, you see a still frame of your video (about 1s) instead of its ad, then it continues. New test for it. Handoff now also re-seeks when the real player lands behind the twin (it used to wait out the whole 9s window). v0.4.2, all 8 scenarios + v1 tests pass.

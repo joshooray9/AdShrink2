@@ -49,6 +49,9 @@ let midDone=false;
 // Like YouTube: seeking past an ad break's spot also starts that ad break.
 v.addEventListener('seeked',()=>{if(TWIN&&!inBreak&&!midDone&&q.get('v')!=='embedad'&&v.currentTime>=midAt&&v.src.includes('content')){midDone=true;startBreak();}});
 v.addEventListener('timeupdate',()=>{if(!inBreak&&!midDone&&SC!=='preroll'&&v.currentTime>=midAt){midDone=true;startBreak();}});
+// v=twinbreak: the twin has a second ad break 4s after the first, which it hits while covering.
+let mid2Done=false;
+v.addEventListener('timeupdate',()=>{if(TWIN&&q.get('v')==='twinbreak'&&!inBreak&&!mid2Done&&v.src.includes('content')&&v.currentTime>=midAt+4){mid2Done=true;startBreak();}});
 v.muted=false;v.volume=0.8;const RATE=+(q.get('rate')||1);v.addEventListener('loadedmetadata',()=>{v.playbackRate=RATE});
 if(TWIN){
   const vid=q.get('v'),T=parseFloat(q.get('t')||'0');

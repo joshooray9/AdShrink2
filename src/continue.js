@@ -38,7 +38,7 @@
       this.frame = f;
       this.covering = false;
     }
-    destroyFrame() { if (this.frame) this.frame.remove(); this.frame = null; }
+    destroyFrame() { if (this.frame) this.frame.remove(); this.frame = null; if (this.canvas) this.canvas.remove(); this.canvas = null; this.hasSnap = false; this.frozen = false; }
     destroy() { clearInterval(this.keeper); clearInterval(this.watchIv); this.mo && this.mo.disconnect(); this.destroyFrame(); }
     doc() { try { return this.frame && this.frame.contentDocument; } catch (e) { return null; } }
     player() { const d = this.doc(); return d ? this.adapter.getPlayer(d) : null; }
@@ -51,6 +51,9 @@
       // (YouTube resets any jump to an ad's end, but it does allow speeding one up: tested on
       // real YouTube 2026-12-31, a 31s ad finished in about 2s.)
       if (this.inAd()) {
+        // If this happens while the twin is on screen covering for you, show its last frame of
+        // your video instead of its ad (it's gone in a second or two at 16x).
+        if (this.covering) { this.freeze(true); this.mutedForAd = true; }
         if (!v.muted) v.muted = true;
         if (v.playbackRate !== 16) v.playbackRate = 16;
         if (v.paused) { const p = v.play(); p && p.catch(() => {}); }
@@ -58,7 +61,15 @@
       }
       // Back on the video after its ad: normal speed again (YouTube can keep the 16x).
       if (v.playbackRate === 16) v.playbackRate = this.rate || 1;
-      if (this.covering) return;
+      if (this.covering) {
+        // Its ad is over: give your sound back (at the volume it had) and drop the still frame.
+        // (Checked every time: AdShrink inside the twin restores its own "muted" after its ad.)
+        if (this.mutedForAd || (this.vol > 0 && v.muted)) { this.mutedForAd = false; v.volume = this.vol == null ? 1 : this.vol; v.muted = this.vol === 0; }
+        if (this.frozen && !v.paused && v.readyState >= 3) this.freeze(false);
+        if (!this.frozen && now() - (this.snapAt || 0) > 250) this.snapshot(v);
+        return;
+      }
+      this.freeze(false);
       if (!v.muted) v.muted = true;
       if (!this.primingNow && !v.paused) v.pause();
     }
@@ -73,14 +84,37 @@
     play() { const v = this.video(); if (v) { const p = v.play(); p && p.catch(() => {}); } }
     pause() { const v = this.video(); if (v) v.pause(); }
     setRate(r) { this.rate = r; const v = this.video(); if (v && !this.inAd()) v.playbackRate = r; }
-    setVolume(x) { const v = this.video(); if (v) { v.volume = Math.max(0, Math.min(1, x)); v.muted = x === 0; } }
-    show(on) { if (this.frame) this.frame.classList.toggle("adshrink-embed-on", on); }
+    setVolume(x) { x = Math.max(0, Math.min(1, x)); this.vol = x; const v = this.video(); if (v && !this.inAd()) { v.volume = x; v.muted = x === 0; } }
+    show(on) { if (this.frame) this.frame.classList.toggle("adshrink-embed-on", on); if (!on) this.freeze(false); }
+    // A still of the twin's latest frame of your video, kept ready in case the twin hits its own ad.
+    snapshot(v) {
+      this.snapAt = now();
+      if (!v.videoWidth) return;
+      if (!this.canvas) {
+        const c = document.createElement("canvas");
+        c.className = "adshrink-freeze"; c.setAttribute("aria-hidden", "true");
+        this.host.appendChild(c); this.canvas = c;
+        if (this.rect) this.place(this.rect);
+      }
+      const c = this.canvas, w = Math.min(960, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth);
+      if (c.width !== w) c.width = w; if (c.height !== h) c.height = h;
+      try { c.getContext("2d").drawImage(v, 0, 0, w, h); this.hasSnap = true; } catch (e) {}
+    }
+    freeze(on) {
+      if (on && !this.hasSnap) return;
+      this.frozen = on;
+      if (this.canvas) this.canvas.classList.toggle("adshrink-freeze-on", on);
+    }
     fade(on) { if (this.frame) this.frame.classList.toggle("adshrink-embed-fading", !on); }
     // Sit exactly where the real video sits (same size, same place), so swapping is invisible.
     place(r) {
       if (!this.frame || !r) return;
-      const st = this.frame.style;
-      st.left = r.left + "px"; st.top = r.top + "px"; st.width = r.width + "px"; st.height = r.height + "px";
+      this.rect = r;
+      for (const el of [this.frame, this.canvas]) {
+        if (!el) continue;
+        const st = el.style;
+        st.left = r.left + "px"; st.top = r.top + "px"; st.width = r.width + "px"; st.height = r.height + "px";
+      }
     }
   }
 
@@ -248,6 +282,18 @@
           try { await m.play(); } catch (x) {}
           await waitFor(() => !m.paused && m.readyState >= 3, 1500, [m]);
           trace.push(["hold", +d.toFixed(3), +(m.currentTime - tw.time()).toFixed(3)]);
+          continue;
+        }
+        if (d < 0 && tries < 3 && m.readyState >= 3 && !m.seeking) {
+          // The real player landed behind the twin: aim further ahead and seek again.
+          this.lead = Math.min(2.5, this.lead - d + 0.1);
+          tries++;
+          const target = Math.min(tw.time() + this.lead, m.duration - 0.5);
+          seekAsked = now();
+          m.currentTime = target;
+          await waitFor(() => !m.seeking && m.readyState >= 3, 6000, [m]);
+          seekLatency = (now() - seekAsked) / 1000;
+          trace.push(["reseek", +target.toFixed(2), +seekLatency.toFixed(3), +(m.currentTime - tw.time()).toFixed(3)]);
           continue;
         }
         if (tries >= 3 || holds >= 4) break;

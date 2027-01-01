@@ -90,3 +90,7 @@ html.adshrink-standby #movie_player video {
 .adshrink-active.adshrink-covering .html5-video-container video { pointer-events: auto; }
 /* While the twin is covering, the real player's loading spinner would show on top of it. */
 .adshrink-covering .ytp-spinner, .adshrink-covering .ytp-spinner-container { display: none !important; }
+
+/* Still frame of your video, shown only if the twin hits its own ad while covering (about 1-2s). */
+.adshrink-freeze{position:absolute;z-index:15;display:none;pointer-events:none;object-fit:contain;background:#000}
+.adshrink-freeze.adshrink-freeze-on{display:block}
