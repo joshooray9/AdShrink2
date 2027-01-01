@@ -234,9 +234,14 @@
       const racers = [tw];
       const maxRacers = this.opts.racers || 3;
       const winner = () => racers.find((r) => r.ready) || null;
+      // A twin that isn't ready when your ad starts (the start of a video) will most likely get its
+      // own ad too, so start a 2nd copy at once instead of waiting to see it get stuck. Only one:
+      // on real YouTube, 3 copies loading at once slowed every load (5.5 s to get ready).
+      const fresh = info.fresh = !tw.ready;
       while (!winner() && this.state === "covering" && now() - t0 < 240000) {
-        const stuck = racers.every((r) => r.inAd() || (!r.ready && now() - (r.loadedAt || 0) > 2500));
-        if (racers.length < maxRacers && (tw.inAd() || now() - t0 > 1500) && stuck && now() - (this.lastRacerAt || 0) > 250) {
+        const early = fresh && racers.length < 2;
+        const stuck = early || racers.every((r) => r.inAd() || (!r.ready && now() - (r.loadedAt || 0) > 2500));
+        if (racers.length < maxRacers && (early || tw.inAd() || now() - t0 > 1500) && stuck && now() - (this.lastRacerAt || 0) > 250) {
           const r = new Twin(this.adapter, this.host);
           r.load(videoId, t);
           racers.push(r); this.lastRacerAt = now(); info.extra++;
