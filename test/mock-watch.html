@@ -49,6 +49,11 @@ let midDone=false;
 // Like YouTube: seeking past an ad break's spot also starts that ad break.
 v.addEventListener('seeked',()=>{if(TWIN&&!inBreak&&!midDone&&q.get('v')!=='embedad'&&v.currentTime>=midAt&&v.src.includes('content')){midDone=true;startBreak();}});
 v.addEventListener('timeupdate',()=>{if(!inBreak&&!midDone&&SC!=='preroll'&&v.currentTime>=midAt){midDone=true;startBreak();}});
+// v=latebreak: the twin gets no ad while getting ready, but YouTube gives it its break the moment
+// it starts playing at your spot to cover for you (seen on real YouTube).
+let lateDone=false;
+v.addEventListener('timeupdate',()=>{if(TWIN&&q.get('v')==='latebreak'&&!inBreak&&!lateDone&&v.dataset.adshrinkCover==='1'&&v.src.includes('content')){lateDone=true;startBreak();}});
+if(TWIN&&q.get('v')==='latebreak')midDone=true;
 // v=twinbreak: the twin has a second ad break 4s after the first, which it hits while covering.
 let mid2Done=false;
 v.addEventListener('timeupdate',()=>{if(TWIN&&q.get('v')==='twinbreak'&&!inBreak&&!mid2Done&&v.src.includes('content')&&v.currentTime>=midAt+4){mid2Done=true;startBreak();}});

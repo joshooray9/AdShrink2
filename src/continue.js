@@ -53,7 +53,11 @@
       if (this.inAd()) {
         // If this happens while the twin is on screen covering for you, show its last frame of
         // your video instead of its ad (it's gone in a second or two at 16x).
-        if (this.covering) { this.freeze(true); this.mutedForAd = true; }
+        if (this.covering) {
+          this.freeze(true); this.mutedForAd = true;
+          // No still frame yet (it just started covering): hide it instead of showing its ad.
+          if (!this.frozen && this.frame && !this.hiddenForAd) { this.hiddenForAd = true; this.frame.style.visibility = "hidden"; }
+        }
         if (!v.muted) v.muted = true;
         if (v.playbackRate !== 16) v.playbackRate = 16;
         if (v.paused) { const p = v.play(); p && p.catch(() => {}); }
@@ -64,6 +68,7 @@
       if (this.covering) {
         // Its ad is over: give your sound back (at the volume it had) and drop the still frame.
         // (Checked every time: AdShrink inside the twin restores its own "muted" after its ad.)
+        if (this.hiddenForAd && v.readyState >= 3 && !v.paused) { this.hiddenForAd = false; if (this.frame) this.frame.style.visibility = ""; }
         if (this.mutedForAd || (this.vol > 0 && v.muted)) { this.mutedForAd = false; v.volume = this.vol == null ? 1 : this.vol; v.muted = this.vol === 0; }
         if (this.frozen && !v.paused && v.readyState >= 3) this.freeze(false);
         if (!this.frozen && now() - (this.snapAt || 0) > 250) this.snapshot(v);
@@ -85,7 +90,10 @@
     pause() { const v = this.video(); if (v) v.pause(); }
     setRate(r) { this.rate = r; const v = this.video(); if (v && !this.inAd()) v.playbackRate = r; }
     setVolume(x) { x = Math.max(0, Math.min(1, x)); this.vol = x; const v = this.video(); if (v && !this.inAd()) { v.volume = x; v.muted = x === 0; } }
-    show(on) { if (this.frame) this.frame.classList.toggle("adshrink-embed-on", on); if (!on) this.freeze(false); }
+    show(on) {
+      if (this.frame) { this.frame.classList.toggle("adshrink-embed-on", on); if (!on) { this.frame.style.visibility = ""; this.hiddenForAd = false; } }
+      if (!on) this.freeze(false);
+    }
     // A still of the twin's latest frame of your video, kept ready in case the twin hits its own ad.
     snapshot(v) {
       this.snapAt = now();
@@ -257,7 +265,15 @@
       const atSpot = () => { const v = tw.video(); return tw.playing() && v && !v.seeking && (viewer.live || Math.abs(tw.time() - t) < 0.75); };
       // Seeks can be swallowed while the copy is still starting up: check, and ask again.
       for (let i = 0; i < 4 && this.state === "covering" && !atSpot(); i++) {
-        await waitFor(() => atSpot() || this.state !== "covering", 2000, () => [tw.video(), tw.player()]);
+        await waitFor(() => atSpot() || tw.inAd() || this.state !== "covering", 2000, () => [tw.video(), tw.player()]);
+        // Starting at your spot can set off the twin's own ad break there (seen on real YouTube at
+        // 3:17 AM). It plays that muted at 16x; wait it out, then try again (doesn't use up a try).
+        if (tw.inAd()) {
+          const t1 = now();
+          await waitFor(() => !tw.inAd() || this.state !== "covering", 120000, () => [tw.video(), tw.player()]);
+          info.breakAtSpotMs = Math.round(now() - t1);
+          i--;
+        }
         if (!atSpot() && !viewer.live && this.state === "covering") { tw.seek(t); tw.play(); }
       }
       if (this.state === "covering" && !viewer.live && Math.abs(tw.time() - t) > 0.75) { this.log("twin couldn't reach your spot"); this.abort(); return false; }

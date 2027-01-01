@@ -2,7 +2,7 @@
 
 **Your YouTube video keeps playing during ads.** The ad still plays, but tiny and muted in the corner, so it counts for the creator. Meanwhile your video carries on, with sound, from exactly where you were. When the ad ends, the real player takes over from the same spot. You never click anything.
 
-**Status:** v0.6.1, YouTube on the web. Measured on real YouTube (Dec 31, 2026):
+**Status:** v0.6.2, YouTube on the web. Measured on real YouTube (Dec 31, 2026):
 - The video was covered **24–42 ms** after a mid-roll ad started, on 3 of 3 ad breaks (one of the ads ran 14 minutes).
 - The handoff back was **0.014 s** off (v0.4.3).
 
