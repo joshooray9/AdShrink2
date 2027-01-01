@@ -66,3 +66,4 @@ per video request unless noted). Real-YouTube numbers still need a test on your 
 - 06:17 Real YouTube with the v0.6.3 handoff: a start-of-video break (74 s ad) covered in 11.1 s; all 3 copies got long ads of their own. The **handoff fix is confirmed**: the real player's second seek hung for 6 s (the same thing that caused the 8.6 s jump at 5:43). This time the twin kept playing, the handoff re-seeked and synced speeds, and it landed **0.010 s** off. The swap took 25 s behind the scenes, and you'd have seen none of it.
 - 06:48 Check: 30 more minutes of video (2:57 → 34:34, past 5 scheduled ad-break spots) with no mid-video ads served and no problems.
 - 07:22 Fresh start-of-video test: a ~60 s ad break was covered in **7.4 s** (the 3rd copy won; the first twin was stuck in its own ads). The handoff landed **0.011 s** off.
+- 07:53 Check: 31 more minutes of video played (1:55 → 33:46) with no mid-video ads and no problems.
