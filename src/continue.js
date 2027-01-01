@@ -126,7 +126,7 @@
       this.stats = [];
     }
     get embed() { return this.twin; } // older name, used by tests
-    log(m, x) { if (this.opts.debug) console.log("[AdShrink2]", m, x === undefined ? "" : x); }
+    log(m, x, y) { if (this.opts.debug) console.log("[AdShrink2]", m, x === undefined ? "" : x, y === undefined ? "" : y); }
 
     // Keep a hidden, paused twin of the video ready on watch pages.
     standby(player, videoId, t) {
@@ -214,10 +214,16 @@
       this.state = "covering"; this.viewer = viewer; this.startAt = now(); this.userPaused = false; this.shown = false;
       const tw = this.twin;
       const t0 = now();
-      // Twin still loading, or in its own ad.
       // Twin still loading, or sitting through its own ad: keep waiting as long as your ad lasts,
       // and take over the moment it's free (late is better than not at all).
-      while (!tw.ready && this.state === "covering" && now() - t0 < 240000) await waitFor(() => tw.ready || this.state !== "covering", 500, () => [tw.video(), tw.player()]);
+      // Also note where the wait went (loading vs. the twin's own ad), for the stats.
+      let adMs = 0, lastAt = t0;
+      const info = { loadedBefore: !!tw.video() };
+      while (!tw.ready && this.state === "covering" && now() - t0 < 240000) {
+        await waitFor(() => tw.ready || this.state !== "covering", 500, () => [tw.video(), tw.player()]);
+        const n = now(); if (tw.inAd()) adMs += n - lastAt; lastAt = n;
+      }
+      info.readyMs = Math.round(now() - t0); info.twinAdMs = Math.round(adMs);
       if (this.state !== "covering") return false; // the ad already ended
       if (!tw.ready) { this.log("twin not ready"); this.abort(); return false; }
       tw.covering = true;
@@ -238,7 +244,8 @@
       // Only show it once it's playing at the right spot, so a stale frame never flashes.
       tw.show(true); tw.fade(true); this.shown = true;
       this.coverDelay = now() - this.startAt;
-      this.log("covering, delay ms", Math.round(this.coverDelay));
+      this.coverInfo = info;
+      this.log("covering, delay ms", Math.round(this.coverDelay), info);
       return true;
     }
 
@@ -336,7 +343,7 @@
         tw.pause(); tw.setVolume(0); tw.covering = false;
         tw.show(false); tw.fade(true);
       }
-      const rec = Object.assign({ why, coverDelay: Math.round(this.coverDelay || 0), lead: +this.lead.toFixed(2) }, extra || {});
+      const rec = Object.assign({ why, coverDelay: Math.round(this.coverDelay || 0), cover: this.coverInfo || null, lead: +this.lead.toFixed(2) }, extra || {});
       this.stats.push(rec); this.last = rec;
       this.log("handoff", rec);
       this.primedAt = 0; // re-prime soon at the new spot
