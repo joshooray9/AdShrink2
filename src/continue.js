@@ -326,6 +326,8 @@
       if (viewer.live) { if (m.paused) { try { await m.play(); } catch (x) {} } this.finish(m, "live"); return; }
 
       while (now() < deadline) {
+        // Another ad started on the real player meanwhile (see resumeCovering): stop here.
+        if (this.state !== "handing-off") return;
         if (this.userPaused) { m.pause(); if (Math.abs(m.currentTime - tw.time()) > 0.05) { m.currentTime = tw.time(); await waitFor(() => !m.seeking, 4000, [m]); } break; }
         if (!seekAsked || (tries < 5 && m.readyState >= 3 && !m.seeking && Math.abs(m.currentTime - tw.time()) > 3)) {
           tries++;
@@ -392,6 +394,16 @@
       this.log("handoff", rec);
       this.primedAt = 0; // re-prime soon at the new spot
       this.state = "idle";
+    }
+
+    // Jumping the real player to your spot can set off an ad break it skipped earlier (YouTube
+    // plays any break you jump past: seen on real YouTube at 8:32 AM after a 7-minute ad). Then
+    // the twin simply keeps covering: no re-seek, no restart, and the handoff runs again after.
+    resumeCovering() {
+      if (this.state !== "handing-off" || !this.shown || !this.usable()) return false;
+      this.state = "covering";
+      this.log("real player got another ad while handing back; still covering");
+      return true;
     }
 
     abort() {

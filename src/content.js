@@ -93,6 +93,18 @@
 
   function enterAd() {
     inAd = true; adStart = Date.now(); skippedThisAd = false; skipAskedAt = 0; adSrc = null; adPausedByUser = false;
+    // Still handing back from the last ad, and the real player's jump set off another break:
+    // keep the twin playing where it is (see Continuer.resumeCovering).
+    if (continuer && continuer.state === "handing-off" && adapter.getVideoId() === coverId && continuer.resumeCovering()) {
+      const vw = continuer.viewer || {};
+      saved = { muted: !!vw.muted, rate: vw.rate || 1, volume: vw.volume == null ? 1 : vw.volume };
+      if (!badge) badge = makeBadge();
+      player.appendChild(badge);
+      player.classList.add("adshrink-in-ad", "adshrink-covering");
+      covering = true;
+      applyLook();
+      return;
+    }
     const v = adapter.getVideo(player);
     // Only remember the viewer's settings once per ad break (back-to-back ads keep the original).
     if (!saved && v) saved = { muted: v.muted, rate: v.playbackRate || 1, volume: v.volume };
@@ -150,6 +162,7 @@
         const pl = adapter.getPlayer();
         return pl && !adapter.isAdPlaying(pl) ? adapter.getVideo(pl) : null;
       }).then(() => {
+        if (continuer.state !== "idle") return; // covering again (another ad started meanwhile)
         p && p.classList.remove("adshrink-covering");
         // Test builds: briefly show how smooth it was, so you can report real-YouTube numbers.
         const r = continuer.last;

@@ -46,6 +46,9 @@ v.addEventListener('ended',()=>{
   if(adN<(window._longAds||nAds))startAd();else endBreak();
 });
 let midDone=false;
+// snap=1: like YouTube, the real player jumping past another ad spot (mid+4) plays that break.
+let snapDone=false;
+v.addEventListener('seeked',()=>{if(!TWIN&&q.get('snap')==='1'&&!inBreak&&!snapDone&&midDone&&v.currentTime>=midAt+4&&v.src.includes('content')){snapDone=true;L('snapback');startBreak();}});
 // Like YouTube: seeking past an ad break's spot also starts that ad break.
 v.addEventListener('seeked',()=>{if(TWIN&&!inBreak&&!midDone&&q.get('v')!=='embedad'&&v.currentTime>=midAt&&v.src.includes('content')){midDone=true;startBreak();}});
 v.addEventListener('timeupdate',()=>{if(!inBreak&&!midDone&&SC!=='preroll'&&v.currentTime>=midAt){midDone=true;startBreak();}});

@@ -73,7 +73,7 @@ SAMPLER = """() => {
 RATE = 1.0
 def analyze(samples, log):
     ev = {m: t for m, t, *_ in log}
-    brk = ev.get("break start")
+    brk = next((t for m, t, *_ in log if m == "break start"), None)  # the FIRST break
     res = {}
     after = [s for s in samples if s[0] >= brk] if brk is not None else samples
     first_embed = next((s for s in after if s[1] == "embed"), None)
@@ -136,6 +136,8 @@ SCENARIOS = {
     # After the ad, the real player takes seconds to load again (seen after a 72-minute ad on real
     # YouTube). The twin must keep going until the real player is really in sync.
     "slow-after-ad": ("scenario=midroll&ads=1&skip=0&slowafter=7", 44),
+    # Handing back makes the real player jump past another ad spot, which starts a new break.
+    "snapback-ad": ("scenario=midroll&ads=1&skip=0&snap=1", 48),
     # Covering starts, and that sets off the twin's own break before it's shown.
     "twin-break-at-spot": ("scenario=midroll&ads=1&skip=0", 34),
     # The twin hits its OWN ad break while it's on screen covering for you.
