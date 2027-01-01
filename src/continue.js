@@ -217,13 +217,36 @@
       // Twin still loading, or sitting through its own ad: keep waiting as long as your ad lasts,
       // and take over the moment it's free (late is better than not at all).
       // Also note where the wait went (loading vs. the twin's own ad), for the stats.
+      //
+      // If the twin is stuck in its own ad (YouTube often gives it one when a video opens, and a
+      // long one can only be played about 10x faster), load one or two more copies right away and
+      // use whichever can show your video first. YouTube doesn't give every copy an ad.
       let adMs = 0, lastAt = t0;
-      const info = { loadedBefore: !!tw.video() };
-      while (!tw.ready && this.state === "covering" && now() - t0 < 240000) {
-        await waitFor(() => tw.ready || this.state !== "covering", 500, () => [tw.video(), tw.player()]);
+      const info = { loadedBefore: !!tw.video(), extra: 0 };
+      const racers = [tw];
+      const maxRacers = this.opts.racers || 3;
+      const winner = () => racers.find((r) => r.ready) || null;
+      while (!winner() && this.state === "covering" && now() - t0 < 240000) {
+        const stuck = racers.every((r) => r.inAd() || (!r.ready && now() - (r.loadedAt || 0) > 2500));
+        if (racers.length < maxRacers && (tw.inAd() || now() - t0 > 1500) && stuck && now() - (this.lastRacerAt || 0) > 600) {
+          const r = new Twin(this.adapter, this.host);
+          r.load(videoId, t);
+          racers.push(r); this.lastRacerAt = now(); info.extra++;
+          this.log("twin stuck in its own ad; trying another copy", racers.length);
+        }
+        await waitFor(() => !!winner() || this.state !== "covering", 300, () => racers.flatMap((r) => [r.video(), r.player()]));
         const n = now(); if (tw.inAd()) adMs += n - lastAt; lastAt = n;
       }
+      const w = winner();
+      for (const r of racers) if (r !== w && r !== tw) r.destroy();
+      if (w && w !== tw) { tw.destroy(); this.twin = w; info.usedCopy = racers.indexOf(w) + 1; }
       info.readyMs = Math.round(now() - t0); info.twinAdMs = Math.round(adMs);
+      if (this.state !== "covering") return false; // the ad already ended
+      return this.cover(t, viewer, info);
+    }
+
+    async cover(t, viewer, info) {
+      const tw = this.twin;
       if (this.state !== "covering") return false; // the ad already ended
       if (!tw.ready) { this.log("twin not ready"); this.abort(); return false; }
       tw.covering = true;

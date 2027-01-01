@@ -43,7 +43,7 @@ function endBreak(){
 }
 v.addEventListener('ended',()=>{
   if(!inBreak)return;L('ad'+(adN+1)+' ended');adN++;
-  if(adN<nAds)startAd();else endBreak();
+  if(adN<(window._longAds||nAds))startAd();else endBreak();
 });
 let midDone=false;
 // Like YouTube: seeking past an ad break's spot also starts that ad break.
@@ -54,11 +54,15 @@ let mid2Done=false;
 v.addEventListener('timeupdate',()=>{if(TWIN&&q.get('v')==='twinbreak'&&!inBreak&&!mid2Done&&v.src.includes('content')&&v.currentTime>=midAt+4){mid2Done=true;startBreak();}});
 // Like real YouTube: if a script pauses the video (not the viewer's pause button), its player starts it again.
 if(!TWIN)v.addEventListener('pause',()=>{if(!inBreak&&!v.ended&&!p.classList.contains('paused-mode'))setTimeout(()=>v.play().catch(()=>{}),0);});
+v.addEventListener('ratechange',()=>{if(window._slowAd&&inBreak&&v.playbackRate>1)v.playbackRate=1;});
 v.muted=false;v.volume=0.8;const RATE=+(q.get('rate')||1);v.addEventListener('loadedmetadata',()=>{v.playbackRate=RATE});
 if(TWIN){
   const vid=q.get('v'),T=parseFloat(q.get('t')||'0');
   if(vid==='noembed'){p.remove();}
   else if(vid==='embedad'){resumeAt=T;midDone=true;startBreak();}
+  // longad: like real YouTube when a video opens, the FIRST copy gets a long ad that can't be
+  // sped up much (it keeps buffering); copies loaded after it get no ad.
+  else if(vid==='longad'&&(window.top.__twinLoads=(window.top.__twinLoads||0)+1)===1){resumeAt=T;midDone=true;window._slowAd=true;window._longAds=6;startBreak();}
   else{v.src='/content.webm';v.addEventListener('loadedmetadata',()=>{v.currentTime=T;v.play().catch(()=>{})},{once:true});}
 }
 // resume=N: like a signed-in viewer, the video continues from N after the pre-roll (no t= in the link).

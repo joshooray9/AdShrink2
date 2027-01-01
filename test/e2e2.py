@@ -120,6 +120,8 @@ SCENARIOS = {
     "midroll-noskip": ("scenario=midroll&ads=1&skip=0", 34),
     "preroll": ("scenario=preroll&ads=1&skip=1", 14),
     # Signed in: YouTube resumes at 5s after the pre-roll; the twin must start there, not at 0.
+    # The twin's first copy gets a long ad of its own; another copy doesn't.
+    "preroll-twin-long-ad": ("scenario=preroll&ads=1&skip=1", 14),
     "preroll-resume": ("scenario=preroll&ads=1&skip=1&resume=5", 14),
     "noembed": ("scenario=midroll&ads=1&skip=1", 32),
     "embed-has-own-ad": ("scenario=midroll&ads=1&skip=0", 34),
@@ -143,7 +145,7 @@ def _click_only(pg):
     pg.click("#spa")
 
 ACTIONS = {"spa-preroll-hover": _hover_then_click, "spa-preroll-click": _click_only}
-VIDEO = {"noembed": "noembed", "embed-has-own-ad": "embedad", "twin-break-while-covering": "twinbreak"}
+VIDEO = {"preroll-twin-long-ad": "longad", "noembed": "noembed", "embed-has-own-ad": "embedad", "twin-break-while-covering": "twinbreak"}
 SETTINGS = {}
 
 def extension_id(path):
