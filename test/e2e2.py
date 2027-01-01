@@ -109,14 +109,15 @@ def analyze(samples, log):
     return res
 
 SCENARIOS = {
-    # name: (query, run seconds, checks)
-    "midroll": ("scenario=midroll&ads=2&skip=1", 16),
-    "midroll-noskip": ("scenario=midroll&ads=1&skip=0", 16),
-    "preroll": ("scenario=preroll&ads=1&skip=1", 12),
-    "noembed": ("scenario=midroll&ads=1&skip=1", 12),
-    "embed-has-own-ad": ("scenario=midroll&ads=1&skip=0", 16),
-    "navigate-during-ad": ("scenario=midroll&ads=1&skip=0&nav=1", 14),
-    "speed-1.5x": ("scenario=midroll&ads=1&skip=0&rate=1.5&mid=6", 16),
+    # name: (query, run seconds). Ad breaks are at 20s (listed in the page's player data, like
+    # YouTube); ads are 8s each and, like real YouTube now, can't be skipped or sped up by code.
+    "midroll": ("scenario=midroll&ads=2&skip=1", 44),
+    "midroll-noskip": ("scenario=midroll&ads=1&skip=0", 34),
+    "preroll": ("scenario=preroll&ads=1&skip=1", 14),
+    "noembed": ("scenario=midroll&ads=1&skip=1", 32),
+    "embed-has-own-ad": ("scenario=midroll&ads=1&skip=0", 34),
+    "navigate-during-ad": ("scenario=midroll&ads=1&skip=0&nav=1", 34),
+    "speed-1.5x": ("scenario=midroll&ads=1&skip=0&rate=1.5", 28),
 }
 VIDEO = {"noembed": "noembed", "embed-has-own-ad": "embedad"}
 SETTINGS = {}
@@ -169,7 +170,7 @@ def main():
             check("no page errors", not r["errors"])
             check("ad never audible", not r["ad_ever_audible"])
             if n == "navigate-during-ad":
-                check("new video isn't moved to the old video's spot", r["end_view"] == "main" and r["end_audible"] and r["end_t"] < 9)
+                check("new video isn't moved to the old video's spot", r["end_view"] == "main" and r["end_audible"] and r["end_t"] < 28)
                 continue
             if n == "noembed":
                 check("falls back: real video back with sound", r["end_view"] == "main" and r["end_audible"])

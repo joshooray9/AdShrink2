@@ -36,7 +36,7 @@
   let player = null, badge = null, lastSkipTry = 0;
   let skipAskedAt = 0, adSrc = null; // per ad (resets for back-to-back ads like "2 of 2")
   let lastContent = null; // { id, t } where the viewer was in the real video
-  let continuer = null, covering = false, adPausedByUser = false, coverId = null;
+  let continuer = null, covering = false, adPausedByUser = false, coverId = null, pauseTimer = null;
 
   // Keep watching only runs on the top page (never inside our own embed) on sites that support it.
   const canContinue = () => isTop && !ourEmbed && cfg.keepWatching && !!adapter.twinUrl && !!window.AdShrinkContinue;
@@ -78,10 +78,7 @@
     const c = CORNER[cfg.corner] || CORNER["bottom-right"];
     for (const k in c) player.style.setProperty("--adshrink-" + k, c[k]);
     const v = adapter.getVideo(player);
-    if (v) v.muted = !!(cfg.mute || cfg.music || covering);
-    const music = cfg.music && !covering;
-    if (music) window.AdShrinkMusic && window.AdShrinkMusic.start();
-    else window.AdShrinkMusic && window.AdShrinkMusic.stop();
+    if (v) v.muted = true; // the ad is always silent
   }
 
   function enterAd() {
@@ -162,7 +159,6 @@
     if (!wasCovering && player) { const v = adapter.getVideo(player); if (v && saved) v.muted = saved.muted; }
     saved = null;
     badge && badge.remove();
-    window.AdShrinkMusic && window.AdShrinkMusic.stop();
     S.loadStats().then((st) => S.saveStats({
       adsShrunk: st.adsShrunk + 1,
       adsSkipped: st.adsSkipped + (skippedThisAd ? 1 : 0),
@@ -173,7 +169,7 @@
   function duringAd() {
     const v = adapter.getVideo(player);
     // Sites sometimes unmute on their own; hold the mute while the ad runs.
-    if (v && (cfg.mute || cfg.music || covering) && !v.muted) v.muted = true;
+    if (v && !v.muted) v.muted = true; // sites sometimes unmute on their own
 
     // A new ad in the same break ("2 of 2") loads a new video source: start over for it.
     if (v && v.currentSrc && v.currentSrc !== adSrc) { adSrc = v.currentSrc; skipAskedAt = 0; }
@@ -181,23 +177,24 @@
     // If the viewer pauses or changes the volume during the ad, do the same to the second player.
     if (covering && continuer && v) {
       if (adapter.videoRect) continuer.place(adapter.videoRect(player)); // follows theater/fullscreen
-      if (v.paused !== adPausedByUser) { adPausedByUser = v.paused; continuer.mirrorPause(v.paused); }
+      // Only a real pause by you (YouTube's "paused" state held for half a second), never the
+      // moment between two ads, pauses your video too.
+      const userPaused = adapter.isUserPaused ? adapter.isUserPaused(player) && v.paused : v.paused;
+      if (userPaused !== adPausedByUser) {
+        clearTimeout(pauseTimer);
+        pauseTimer = setTimeout(() => {
+          const still = adapter.isUserPaused ? adapter.isUserPaused(player) && v.paused : v.paused;
+          if (inAd && covering && still === userPaused && still !== adPausedByUser) { adPausedByUser = still; continuer.mirrorPause(still); }
+        }, 500);
+      }
       if (saved && Math.abs(v.volume - saved.volume) > 0.01) { saved.volume = v.volume; continuer.mirrorVolume(v.volume); }
     }
 
     const now = Date.now();
-    // Inside the twin, nobody watches its ads: get through them as fast as possible, even
-    // unskippable ones, so the twin is ready to cover for you. (Never done on the real page.)
-    if (ourEmbed && v) {
-      v.muted = true;
-      if (now - lastSkipTry < 300) return; // at most ~3 tries a second
-      lastSkipTry = now;
-      if (isFinite(v.duration) && v.duration > 0.3 && v.currentTime < v.duration - 0.3) v.currentTime = v.duration - 0.1;
-      else if (v.playbackRate < 16) v.playbackRate = 16;
-      const btn = adapter.findSkipButton(player);
-      if (btn) press(btn);
-      return;
-    }
+    // Inside the twin, nobody sees its ads: play them muted at 16x. (YouTube resets jumps to an
+    // ad's end, but allows speeding one up.) The real page's ads are never sped up: you see
+    // them, small, in the corner.
+    if (ourEmbed && v) { v.muted = true; if (v.playbackRate !== 16) v.playbackRate = 16; return; }
     if (cfg.autoSkip && now - lastSkipTry > 400) {
       lastSkipTry = now;
       const btn = adapter.findSkipButton(player);
@@ -205,15 +202,9 @@
         press(btn);
         if (!skipAskedAt) skipAskedAt = now;
         skippedThisAd = true;
-        // Sites can ignore clicks that don't come from a real mouse. If the ad is still
-        // playing shortly after Skip became available, jump the ad to its end instead.
-        // Only while a Skip button is showing, so the real video is never touched.
-        if (now - skipAskedAt > 600 && v && isFinite(v.duration) && v.duration > 0) {
-          v.currentTime = Math.max(0, v.duration - 0.05);
-        }
+        // (No jumping the ad to its end: YouTube now resets that, which restarts the ad.)
       }
     }
-    if (v && cfg.fastForward && !skipAskedAt && v.playbackRate < 16) v.playbackRate = 16;
 
     if (badge) {
       const s = Math.round((now - adStart) / 1000);
@@ -247,9 +238,10 @@
         const c = getContinuer();
         c.standby(player, id, v ? v.currentTime : 0);
         if (cfg.prime) {
-          if (v && !v.paused && v.currentTime > 2) c.prime(v.currentTime + 0.5);
-          else if (!c.primedAt) c.prime(adapter.getStartTime()); // ready for a pre-roll ad too
-          else if (v && v.paused) c.primedAt = c.primedAt; // paused: nothing new to buffer
+          const cueInfo = adapter.getAdCues ? adapter.getAdCues() : null;
+          const mainT = () => { const vv = adapter.getVideo(player); return vv ? vv.currentTime : 0; };
+          if (v && !v.paused && v.currentTime > 2) c.prepare(v.currentTime + 0.5, cueInfo, mainT);
+          else if (!c.primedAt) c.prepare(adapter.getStartTime(), cueInfo, mainT);
         }
       }
     }

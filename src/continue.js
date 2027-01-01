@@ -19,6 +19,9 @@
       this.videoId = null; this.frame = null; this.err = null;
       this.hush = this.hush.bind(this);
       this.keeper = setInterval(this.hush, 100);
+      // React the instant the twin's ad starts (timers are slow in background tabs).
+      this.mo = new MutationObserver(this.hush);
+      this.watchIv = setInterval(() => { const p = this.player(); if (p && p !== this.watched) { this.mo.disconnect(); this.mo.observe(p, { attributes: true, attributeFilter: ["class"] }); this.watched = p; } }, 250);
     }
     load(videoId, t) {
       if (this.frame && this.videoId === videoId) return;
@@ -36,7 +39,7 @@
       this.covering = false;
     }
     destroyFrame() { if (this.frame) this.frame.remove(); this.frame = null; }
-    destroy() { clearInterval(this.keeper); this.destroyFrame(); }
+    destroy() { clearInterval(this.keeper); clearInterval(this.watchIv); this.mo && this.mo.disconnect(); this.destroyFrame(); }
     doc() { try { return this.frame && this.frame.contentDocument; } catch (e) { return null; } }
     player() { const d = this.doc(); return d ? this.adapter.getPlayer(d) : null; }
     video() { const d = this.doc(); const v = d && this.adapter.twinVideo(d); return v || null; }
@@ -44,8 +47,17 @@
     hush() {
       const v = this.video();
       if (!v) return;
-      // The twin's own ad: always let it run (silently) so AdShrink inside gets it out of the way.
-      if (this.inAd()) { if (!v.muted) v.muted = true; if (v.paused) { const p = v.play(); p && p.catch(() => {}); } return; }
+      // The twin's own ad: nobody sees it, so play it silently at 16x to get it out of the way.
+      // (YouTube resets any jump to an ad's end, but it does allow speeding one up: tested on
+      // real YouTube 2026-12-31, a 31s ad finished in about 2s.)
+      if (this.inAd()) {
+        if (!v.muted) v.muted = true;
+        if (v.playbackRate !== 16) v.playbackRate = 16;
+        if (v.paused) { const p = v.play(); p && p.catch(() => {}); }
+        return;
+      }
+      // Back on the video after its ad: normal speed again (YouTube can keep the 16x).
+      if (v.playbackRate === 16) v.playbackRate = this.rate || 1;
       if (this.covering) return;
       if (!v.muted) v.muted = true;
       if (!this.primingNow && !v.paused) v.pause();
@@ -60,7 +72,7 @@
     seek(t) { const v = this.video(); if (v && !this.inAd()) v.currentTime = t; }
     play() { const v = this.video(); if (v) { const p = v.play(); p && p.catch(() => {}); } }
     pause() { const v = this.video(); if (v) v.pause(); }
-    setRate(r) { const v = this.video(); if (v) v.playbackRate = r; }
+    setRate(r) { this.rate = r; const v = this.video(); if (v && !this.inAd()) v.playbackRate = r; }
     setVolume(x) { const v = this.video(); if (v) { v.volume = Math.max(0, Math.min(1, x)); v.muted = x === 0; } }
     show(on) { if (this.frame) this.frame.classList.toggle("adshrink-embed-on", on); }
     fade(on) { if (this.frame) this.frame.classList.toggle("adshrink-embed-fading", !on); }
@@ -95,34 +107,52 @@
     usable() { return this.twin && this.twin.frame && !this.twin.err; }
     place(r) { if (this.twin && r) this.twin.place(r); }
 
-    // Priming, every 15s while you watch, hidden and muted:
-    //  1. Scout: jump the twin 30s ahead of you and let it play a moment. If an ad break is
-    //     scheduled in that stretch, the twin hits it now (AdShrink inside the twin gets through
-    //     it in a fraction of a second), so the twin won't hit it again when it covers for you.
-    //  2. Park: put the twin back at your spot, paused, so that part is buffered and it can
-    //     start instantly when your ad comes.
-    async prime(t) {
+    // Getting the twin ready, while you watch (it stays hidden and silent the whole time):
+    //  1. If YouTube has told us when this video's ad breaks are (it lists them ahead of time),
+    //     take the twin through the NEXT break now, minutes before you reach it. YouTube won't let
+    //     anything skip or fast-forward ads, so the twin just sits through its copy, muted.
+    //     Once the twin has had that break, it won't get it again, so when YOUR ad starts there,
+    //     the twin can play your video straight through it.
+    //  2. Otherwise, park the twin paused right where you are, every 15s, so that part is
+    //     already buffered and it can start instantly.
+    async prepare(t, cueInfo, getMainT) {
       const tw = this.twin;
-      if (this.state !== "idle" || this.priming || !tw || !tw.video()) return;
-      if (!tw.ready && !tw.inAd()) return; // still loading; try again on the next tick
-      if (this.primedAt && now() - this.primedAt < (this.opts.primeEvery || 15000)) return;
-      this.priming = true; this.primedAt = now();
+      if (this.state !== "idle" || this.preparing || !tw || !tw.video()) return;
+      if (tw.inAd() || !tw.ready) return; // loading, or sitting through its own ad (silently)
+      if (this.consumedFor !== tw.videoId) { this.consumed = new Set(); this.consumedFor = tw.videoId; }
+      const cues = cueInfo && cueInfo.id === tw.videoId ? cueInfo.cues : null;
+      const next = cues ? cues.find((c) => c > t + 4 && !this.consumed.has(c)) : undefined;
       const idle = () => this.state === "idle";
-      const drainAd = async () => { const t0 = now(); while (idle() && tw.inAd() && now() - t0 < 30000) { const v = tw.video(); if (v) v.muted = true; await sleep(100); } };
-      try {
-        tw.primingNow = true;
-        if (tw.inAd()) { tw.play(); await drainAd(); }
-        const v = tw.video();
-        const ahead = Math.min(t + (this.opts.scoutAhead || 30), v && isFinite(v.duration) ? v.duration - 2 : t);
-        if (idle() && tw.ready && ahead > t + 1) {
-          tw.seek(ahead); tw.play();
-          const t0 = now();
-          while (idle() && now() - t0 < 1200 && !tw.inAd()) await sleep(50);
-          if (tw.inAd()) await drainAd();
+      if (next !== undefined && next - t < (this.opts.lookahead || 600)) {
+        this.preparing = true; tw.primingNow = true;
+        try {
+          tw.setVolume(0);
+          tw.seek(Math.max(0, next - 1.5)); tw.play();
+          // Wait for the twin to reach the break; it either starts an ad or there isn't one.
+          await waitFor(() => !idle() || tw.inAd() || tw.time() > next + 2, 8000, () => [tw.video(), tw.player()]);
+          if (tw.inAd()) {
+            this.log("twin sitting through the break at", next);
+            await waitFor(() => !idle() || !tw.inAd(), 240000, () => [tw.video(), tw.player()]);
+            // A break can be several ads in a row.
+            while (idle()) {
+              const more = await waitFor(() => !idle() || tw.inAd(), 1500, () => [tw.video(), tw.player()]);
+              if (!more || !tw.inAd()) break;
+              await waitFor(() => !idle() || !tw.inAd(), 240000, () => [tw.video(), tw.player()]);
+            }
+          }
+          if (idle() && !tw.inAd()) this.consumed.add(next);
+        } finally {
+          tw.primingNow = false; this.preparing = false;
+          if (idle() && tw.ready) { tw.pause(); tw.seek(getMainT ? getMainT() : t); this.primedAt = now(); }
         }
-        if (idle() && tw.ready) { tw.pause(); tw.seek(t); }
-      } finally { this.priming = false; tw.primingNow = false; if (idle()) tw.pause(); }
+        return;
+      }
+      if (this.primedAt && now() - this.primedAt < (this.opts.primeEvery || 15000)) return;
+      this.primedAt = now();
+      if (idle()) { tw.pause(); tw.seek(t); }
     }
+    // Older name, still used by the tests and the pre-roll path.
+    prime(t) { return this.prepare(t, null); }
 
     // An ad started while the viewer was at `t` seconds of the video.
     async begin(player, videoId, t, viewer) {
@@ -132,7 +162,9 @@
       const tw = this.twin;
       const t0 = now();
       // Twin still loading, or in its own ad.
-      while (!tw.ready && this.state === "covering" && now() - t0 < 8000) await waitFor(() => tw.ready || this.state !== "covering", 300, () => [tw.video(), tw.player()]);
+      // Twin still loading, or sitting through its own ad: keep waiting as long as your ad lasts,
+      // and take over the moment it's free (late is better than not at all).
+      while (!tw.ready && this.state === "covering" && now() - t0 < 240000) await waitFor(() => tw.ready || this.state !== "covering", 500, () => [tw.video(), tw.player()]);
       if (this.state !== "covering") return false; // the ad already ended
       if (!tw.ready) { this.log("twin not ready"); this.abort(); return false; }
       tw.covering = true;
@@ -141,8 +173,12 @@
       tw.setVolume(viewer.muted ? 0 : viewer.volume);
       tw.play();
       const atSpot = () => { const v = tw.video(); return tw.playing() && v && !v.seeking && (viewer.live || Math.abs(tw.time() - t) < 0.75); };
-      const t1 = now();
-      await waitFor(() => atSpot() || this.state !== "covering", 8000, () => [tw.video(), tw.player()]);
+      // Seeks can be swallowed while the copy is still starting up: check, and ask again.
+      for (let i = 0; i < 4 && this.state === "covering" && !atSpot(); i++) {
+        await waitFor(() => atSpot() || this.state !== "covering", 2000, () => [tw.video(), tw.player()]);
+        if (!atSpot() && !viewer.live && this.state === "covering") { tw.seek(t); tw.play(); }
+      }
+      if (this.state === "covering" && !viewer.live && Math.abs(tw.time() - t) > 0.75) { this.log("twin couldn't reach your spot"); this.abort(); return false; }
       if (this.state !== "covering") return false;
       if (!tw.playing()) { this.abort(); return false; }
       tw.setVolume(viewer.muted ? 0 : viewer.volume);
@@ -177,7 +213,8 @@
         return;
       }
       this.state = "handing-off";
-      let m = null, tries = 0, seekAsked = 0, seekLatency = 0;
+      let m = null, tries = 0, holds = 0, seekAsked = 0, seekLatency = 0;
+      const trace = [];
       const deadline = hs + 9000;
 
       const mainReady = () => { m = getMain(); return !!(m && m.readyState >= 1 && (viewer.live || (isFinite(m.duration) && m.duration > 0))); };
@@ -195,22 +232,28 @@
           m.currentTime = target;
           await waitFor(() => !m.seeking && m.readyState >= 3, 6000, [m]);
           seekLatency = (now() - seekAsked) / 1000;
+          trace.push(["seek", +target.toFixed(2), +seekLatency.toFixed(3), +(m.currentTime - tw.time()).toFixed(3)]);
           this.lead = Math.max(0.15, Math.min(2.5, 0.6 * this.lead + 0.4 * (seekLatency + 0.1)));
         }
         if (m.paused && !m.ended) { try { await m.play(); } catch (x) {} }
         const d = m.currentTime - tw.time(); // >0: real player is ahead of the twin
         if (Math.abs(d) <= 0.08) break;
-        if (d > 0 && d < 3) {
+        if (d > 0 && d < 3 && holds < 4) {
+          // The real player is a little ahead: hold it (muted, hidden) until the twin catches up.
+          // Poll the twin's clock rather than trusting a timer, and re-measure afterwards.
+          holds++;
           m.pause();
-          await sleep(d * 1000);
+          const until = now() + d * 1000 + 1500;
+          while (now() < until && tw.time() < m.currentTime - 0.02) await sleep(10);
           try { await m.play(); } catch (x) {}
           await waitFor(() => !m.paused && m.readyState >= 3, 1500, [m]);
-          break;
+          trace.push(["hold", +d.toFixed(3), +(m.currentTime - tw.time()).toFixed(3)]);
+          continue;
         }
-        if (tries >= 3) break;
+        if (tries >= 3 || holds >= 4) break;
         await sleep(30);
       }
-      this.finish(m, "ok", { seekLatency, tries, drift: m.currentTime - tw.time() });
+      this.finish(m, "ok", { seekLatency, tries, holds, drift: +(m.currentTime - tw.time()).toFixed(3), trace });
     }
 
     async finish(m, why, extra) {

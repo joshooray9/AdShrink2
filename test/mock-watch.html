@@ -17,13 +17,15 @@ video.html5-main-video{position:absolute}
 </div>
 <script>
 const q=new URLSearchParams(location.search);
+// Like YouTube's player data: when this video's ad breaks are scheduled.
+window.ytInitialPlayerResponse={videoDetails:{videoId:q.get('v')},adPlacements:[{adPlacementRenderer:{config:{adPlacementConfig:{kind:'AD_PLACEMENT_KIND_MILLISECONDS',adTimeOffset:{offsetStartMilliseconds:String((+(q.get('mid')||20))*1000)}}}}}]};
 // Inside an iframe this page is AdShrink2's twin: like real YouTube, it starts playing the video
 // on its own (with sound) at &t=, and some videos show the twin its own pre-roll ad first.
 const TWIN=window.top!==window;
 const SC=TWIN?'twin':(q.get('scenario')||'midroll');
 const p=document.getElementById('movie_player'),v=p.querySelector('video');
 window.log=[];const t0=0;const L=(m,x)=>log.push([m,Math.round(performance.now()-t0),x]);
-const nAds=TWIN?1:+(q.get('ads')||2),skippable=TWIN?true:q.get('skip')!=='0',midAt=+(q.get('mid')||4);
+const nAds=TWIN?1:+(q.get('ads')||2),skippable=TWIN?true:q.get('skip')!=='0',midAt=+(q.get('mid')||20);
 let resumeAt=0,adN=0,skipBtn=null,inBreak=false;
 function startBreak(){if(q.get('nav')==='1')setTimeout(()=>{history.pushState({},'','/watch?v=other999&scenario=midroll&ads=1&skip=0');L('navigated')},2000);inBreak=true;resumeAt=v.currentTime;L('break start',+resumeAt.toFixed(2));p.classList.add('ad-showing');adN=0;startAd();}
 function startAd(){

@@ -57,7 +57,11 @@
     },
     // The twin: a hidden copy of this same watch page, starting at t. (YouTube's embeddable
     // player shows error 152 when it's put inside youtube.com, so the full watch page is used.)
-    twinUrl: (id, t) => `/watch?v=${encodeURIComponent(id)}` + (t > 1 ? `&t=${Math.floor(t)}s` : ""),
+    // Always with &t=, or a signed-in YouTube starts the copy where you last left off.
+    twinUrl: (id, t) => `/watch?v=${encodeURIComponent(id)}&t=${Math.max(0, Math.floor(t || 0))}s`,
+    // YouTube marks the player "paused-mode" only when playback is really paused
+    // (not while one ad hands over to the next).
+    isUserPaused: (player) => !!player && player.classList.contains("paused-mode"),
     twinVideo: (doc) => doc.querySelector("#movie_player video.html5-main-video") || doc.querySelector("#movie_player video"),
     // Where the player draws the video, in px inside the player. YouTube keeps setting this
     // as inline style on the <video> (also during ads, under AdShrink's own CSS), so it's the
@@ -70,6 +74,16 @@
       if ([r.left, r.top, r.width, r.height].every(isFinite) && r.width > 0) return r;
       const pr = player.getBoundingClientRect();
       return { left: 0, top: 0, width: pr.width, height: pr.height };
+    },
+    // When this video's ad breaks are scheduled (seconds), from YouTube's own player data.
+    // The page bridge (src/page-bridge.js) reads it in the page's world and leaves it on <html>.
+    getAdCues: (doc) => {
+      doc = doc || document;
+      try {
+        doc.dispatchEvent(new Event("adshrink:getcues"));
+        const d = JSON.parse(doc.documentElement.dataset.adshrinkCues || "null");
+        return d && Array.isArray(d.cues) ? d : null;
+      } catch (e) { return null; }
     },
     // True inside the twin that AdShrink2 made (so it doesn't start a twin of its own).
     isOurEmbed: () => window.name === "adshrink-twin" && window.top !== window

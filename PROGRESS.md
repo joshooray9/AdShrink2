@@ -33,3 +33,10 @@ per video request unless noted). Real-YouTube numbers still need a test on your 
 | 05:55 | Background-tab proofing: AdShrink2 now reacts to video events and player class changes (which background tabs still deliver instantly) instead of relying on timers. The twin silences itself the moment it starts playing, so no double audio even in a background tab. All tests pass. |
 | 05:59 | Real-ad test running on your PC on a 42-minute video, waiting for a natural mid-roll ad. The twin is primed and parked right behind the playhead. |
 | 06:32 | Stopped the real-ad hunt. Claude's browser on your PC (signed out) got no mid-roll in 33 minutes of a 42-minute video, and pre-rolls there are rare. Still needed: one real ad break in your Opera GX with the real extension. |
+
+## Dec 31 evening (v0.4.x)
+- 19:10 Found on real YouTube: an ad can't be jumped or skipped by script, but it **can be sped up** (playbackRate 16). A 31s ad finished in about 2s. The twin (hidden copy of your video) now burns through its own ads at 16x, so it's never stuck behind its own long ad. Ads on the page you see are never sped up: they play at normal speed, small and muted.
+- 19:15 Twin reads YouTube's ad break times (page-bridge) and sits through each break early and silently, so when your real player hits the break the twin is already past it.
+- 19:21 **First real mid-roll on real YouTube fully covered**: ad shrunk and muted in 26 ms, your video kept playing with sound through two ads (30s + 15s).
+- 19:22 Handoff back took ~5s (the real player had to load after the ad, the twin kept playing meanwhile) and landed 1.35s off. Fixed: the real player is now held until the twin's clock catches up and re-measured, up to 4 times.
+- 19:40 Removed music entirely. Removed ad-jumping. v1 tests updated (ads now play through, not skipped). Both test suites pass.
