@@ -1,12 +1,18 @@
 # AdShrink2 roadmap
 
-## v0.2: Keep watching (done on the test player)
-- [x] Second player covers the ad from your exact spot, real player takes back over in sync
-- [x] Instant start (warm standby + priming), pre-roll and mid-roll, back-to-back ads
-- [x] Embed's own ads skipped in the background; non-embeddable videos fall back
-- [ ] **Test on real YouTube in Opera GX / Chrome and tune** (needs a person: YouTube blocks cloud browsers)
-- [ ] Theater mode, fullscreen and miniplayer checks on the real site
-- [ ] Match quality: ask the second player for the same resolution as the real one
+## v0.4: works on real YouTube (Dec 31, 2026)
+- [x] Twin = hidden same-site copy of the watch page (YouTube blocks its embed player on youtube.com)
+- [x] Reads ad break times; twin burns its own breaks early, muted, at 16x
+- [x] Mid-roll covered in 24-42 ms on real YouTube (3 of 3); handoff 0.014 s off
+- [x] Handoff syncs by briefly changing the hidden player's speed (YouTube undoes script pauses)
+- [x] Still frame if the twin hits its own ad while on screen
+- [ ] **You test in Opera GX** for a day of normal watching; send the smoothness note if anything looks off
+- [ ] Pre-roll: create the twin at page start (before YouTube builds the player), fixed over the player with a cut-out for the corner ad, to win back ~0.5 s
+- [ ] Theater mode, fullscreen, miniplayer, Shorts checks on the real site
+- [ ] Same resolution in the twin as in your player
+
+## Later: iPhone
+- iOS apps can't change the YouTube app. The realistic route is a **Safari Web Extension** (same code, wrapped in an Xcode project, needs a Mac + Apple developer account to ship) so it works on youtube.com in Safari on iPhone.
 
 # Earlier roadmap (from AdShrink)
 

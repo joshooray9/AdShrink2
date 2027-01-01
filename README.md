@@ -1,52 +1,49 @@
 # AdShrink2
 
-**Your video keeps playing during ads.** The ad shrinks into a corner, muted, while your video carries on from exactly where you were. When the ad ends, the real player picks up from the same spot with a quick crossfade, so you never see or hear the switch.
+**Your YouTube video keeps playing during ads.** The ad still plays, but tiny and muted in the corner, so it counts for the creator. Meanwhile your video carries on, with sound, from exactly where you were. When the ad ends, the real player takes over from the same spot. You never click anything.
 
-Everything from AdShrink still works: shrink, mute (or calm music), and auto-skip as soon as YouTube allows it.
+**Status:** v0.4.3, YouTube on the web. Measured on real YouTube (Dec 31, 2026):
+- The video was covered **24–42 ms** after a mid-roll ad started, on 3 of 3 ad breaks (one of the ads ran 14 minutes).
+- The handoff back was **0.014 s** off (v0.4.3).
 
-**Status:** v0.2, YouTube on the web. Measured on the test player: your video is back 0.02s after a mid-roll ad starts, and the handoff afterwards jumps less than 0.03s with no silence. See PROGRESS.md.
-
-## How "Keep watching" works
-1. On a watch page, AdShrink2 loads YouTube's own embedded player for the same video, hidden and paused.
-2. Every 20 seconds it quietly buffers that hidden player near where you are (Instant start), so it can start instantly.
-3. When an ad starts, the ad shrinks and mutes, and the hidden player starts playing from your spot, with sound, filling the screen.
-4. When the ad ends, the real player is moved (muted, underneath) to the exact second the hidden player reached. Once it's playing in sync, the sound crossfades and the hidden player fades out.
-5. If a video can't be embedded, it falls back to shrink, mute and skip.
-
-## Install (developer mode, takes 1 minute)
-
-**Opera / Opera GX**
-1. Unzip this folder somewhere permanent (for example `Documents\adshrink`).
-2. Go to `opera://extensions` and turn on **Developer mode** (top right).
-3. Click **Load unpacked** and pick the `adshrink2` folder (the one with `manifest.json`).
-4. Pin AdShrink2 from the extensions (cube) icon, then play a YouTube video.
-
-**Chrome / Edge / Brave:** same steps at `chrome://extensions`, `edge://extensions` or `brave://extensions`.
-
-**Firefox:** go to `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and pick `manifest.json`. A permanent Firefox install needs a signed build from addons.mozilla.org.
-
-## Settings (click the toolbar icon)
-- Keep watching during ads (on by default)
-- Instant start: keeps a few seconds buffered in the background (uses a little more data)
-- Second player: YouTube (smoothest) or Privacy (youtube-nocookie, nothing added to watch history)
-- Shrink ad into the corner (small or medium, any corner)
-- Mute the ad
-- Play calm music instead (generated in the browser, no audio files)
-- Click "Skip" automatically
-- Fast-forward ads that can't be skipped yet (off by default)
+See PROGRESS.md for the full log.
 
 ## How it works
-- `src/content.js`: the engine. It checks the player 4 times a second. When an ad starts, it remembers your mute and speed settings, shrinks the video with CSS, mutes it, and clicks Skip when the button appears. When the ad ends, it puts everything back.
-- `src/adapters/`: one file per site. Each adapter answers: where's the player, is an ad playing, where's the video, where's the Skip button. To add a site, add an adapter and its URL to `manifest.json`.
-- No background script, no network requests, no tracking. Settings live in the browser's own storage.
+1. On a watch page, AdShrink2 keeps a hidden, silent copy of the page (the "twin") inside the player.
+2. It reads YouTube's own list of when ad breaks happen. Before each break, the twin quietly plays through that break, muted and at 16× speed. YouTube allows ads to be sped up, though not skipped. The break is then out of the twin's way before you ever reach it.
+3. When an ad starts on your player, the ad shrinks to the corner and mutes. The twin shows your video from your exact spot, with sound.
+4. When the ad ends, the real player (hidden and muted) lines up with the twin by briefly playing a little slower or faster. Then the sound crossfades over.
+5. If the twin can't help (no twin, a live stream it can't follow), it falls back to shrink + mute.
+
+The ad you see is never skipped, sped up or blocked. It just plays small and muted. You can still click its **Skip** button yourself.
+
+## Install / update in Opera GX (1 minute)
+1. On GitHub, click **Code → Download ZIP**. Unzip it somewhere permanent, for example `Documents\AdShrink2`.
+2. Go to `opera://extensions` and turn on **Developer mode** (top right).
+3. **Turn off or remove the old AdShrink / AdShrink2** so only one copy runs.
+4. Click **Load unpacked** and pick the folder that has `manifest.json` in it.
+5. To update later, replace the folder's files with the new ZIP, then click the **reload** arrow on AdShrink2's card. After that, reload any YouTube tab that's open.
+
+**Chrome / Edge / Brave:** same steps at `chrome://extensions`, `edge://extensions` or `brave://extensions`.
+**Firefox:** `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on** → pick `manifest.json`.
+
+## Settings (toolbar icon)
+- Keep watching during ads (on)
+- Instant start: get the twin ready in the background (on)
+- Show smoothness numbers: a short note after each ad says how fast the video was covered and how far off the handoff was (on; turn off once you trust it)
+- Shrink size and corner
+- Try YouTube's Skip button too (harmless; YouTube ignores clicks from extensions)
+
+## Code
+- `src/content.js`: the engine (site-agnostic).
+- `src/continue.js`: the twin and the handoff.
+- `src/page-bridge.js`: reads the ad break times from YouTube's player data.
+- `src/adapters/youtube.js`: every YouTube-specific selector, with fallbacks.
+- No background script. No analytics. No requests to any server of ours. Only the `storage` permission.
 
 ## Test
 ```
 pip install playwright && playwright install chromium
-python test/e2e.py     # shrink, mute, auto-skip, restore
-python test/e2e2.py    # Keep watching: measures cover delay, resume accuracy, handoff jump, silence
+python test/e2e.py     # shrink, mute, restore (v1 behavior)
+python test/e2e2.py    # keep watching: cover delay, resume spot, handoff jump, silence, layout (8 scenarios)
 ```
-Both load the real extension in Chromium against a mock YouTube. `ADSHRINK_LATENCY=0.8 python test/e2e2.py` simulates a slow network.
-
-## Package for stores
-`scripts/package.sh` builds `dist/adshrink-<version>.zip` for the Chrome Web Store, Opera Add-ons, Edge Add-ons and Firefox Add-ons.
