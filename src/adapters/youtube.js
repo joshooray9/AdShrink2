@@ -65,7 +65,17 @@
     // The twin: a hidden copy of this same watch page, starting at t. (YouTube's embeddable
     // player shows error 152 when it's put inside youtube.com, so the full watch page is used.)
     // Always with &t=, or a signed-in YouTube starts the copy where you last left off.
-    twinUrl: (id, t) => `/watch?v=${encodeURIComponent(id)}&t=${Math.max(0, Math.floor(t || 0))}s`,
+    // t = null: let YouTube pick the start (your resume spot, or 0). Used when loading a twin
+    // ahead of time for a video you're about to open.
+    twinUrl: (id, t) => `/watch?v=${encodeURIComponent(id)}` + (t == null ? "" : `&t=${Math.max(0, Math.floor(t))}s`),
+    // The video the player has actually loaded (from YouTube's player data), or null if unknown.
+    loadedVideoId: (doc) => { const i = youtube.getAdCues(doc); return i && i.id ? i.id : null; },
+    // The video a link on the page points to (thumbnails, titles, the sidebar, search results).
+    linkVideoId: (el) => {
+      const a = el && el.closest && el.closest('a[href*="/watch?v="]');
+      if (!a) return null;
+      try { return new URL(a.href, location.href).searchParams.get("v"); } catch (e) { return null; }
+    },
     // YouTube marks the player "paused-mode" only when playback is really paused
     // (not while one ad hands over to the next).
     isUserPaused: (player) => !!player && player.classList.contains("paused-mode"),

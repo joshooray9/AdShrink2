@@ -39,6 +39,16 @@
   let continuer = null, covering = false, adPausedByUser = false, coverId = null, pauseTimer = null;
 
   // Keep watching only runs on the top page (never inside our own embed) on sites that support it.
+  // Right after you open another video, the page's address changes before the player has
+  // switched, so for a few seconds the player's time still belongs to the old video. Only
+  // trust it once the player reports the new video.
+  let seenId = null, seenIdAt = 0;
+  function timeIsFor(id) {
+    if (id !== seenId) { seenId = id; seenIdAt = performance.now(); if (lastContent && lastContent.id !== id) lastContent = null; }
+    if (!adapter.loadedVideoId || performance.now() - seenIdAt > 15000) return true;
+    const loaded = adapter.loadedVideoId();
+    return !loaded || loaded === id;
+  }
   const canContinue = () => isTop && !ourEmbed && cfg.keepWatching && !!adapter.twinUrl && !!window.AdShrinkContinue;
   function getContinuer() {
     if (!continuer) continuer = new window.AdShrinkContinue(adapter, { debug: !!window.__adshrinkDebug });
@@ -231,11 +241,12 @@
       const v = adapter.getVideo(player);
       if (continuer && adapter.videoRect) continuer.place(adapter.videoRect(player));
       const id = canContinue() && adapter.getVideoId();
-      if (v && id && v.currentTime > 0 && (!continuer || continuer.state === "idle"))
+      const trusted = !!id && timeIsFor(id);
+      if (v && id && trusted && v.currentTime > 0 && (!continuer || continuer.state === "idle"))
         lastContent = { id, t: v.currentTime, at: performance.now(), playing: !v.paused, rate: v.playbackRate || 1 };
       if (id && cfg.warmStandby) {
         const c = getContinuer();
-        c.standby(player, id, v ? v.currentTime : 0);
+        c.standby(player, id, v && trusted ? v.currentTime : adapter.getStartTime());
         if (cfg.prime) {
           const cueInfo = adapter.getAdCues ? adapter.getAdCues() : null;
           const mainT = () => { const vv = adapter.getVideo(player); return vv ? vv.currentTime : 0; };
@@ -252,6 +263,7 @@
   setInterval(() => {
     if (inAd || !player || !canContinue()) return;
     const v = adapter.getVideo(player), id = adapter.getVideoId();
+    if (!id || !timeIsFor(id)) return;
     if (v && id && v.currentTime > 0 && !adapter.isAdPlaying(player) && (!continuer || continuer.state === "idle"))
       lastContent = { id, t: v.currentTime, at: performance.now(), playing: !v.paused && v.readyState >= 3, rate: v.playbackRate || 1,
         dur: isFinite(v.duration) ? v.duration : 0, live: v.duration === Infinity };
@@ -269,5 +281,23 @@
     const p = adapter.getPlayer();
     if (p && p !== watched) { mo.disconnect(); mo.observe(p, { attributes: true, attributeFilter: ["class"] }); watched = p; tick(); }
   }, 100);
+  // About to open another video? Hovering a link for a moment, or pressing it, starts loading
+  // that video's twin, so its start-of-video ad can be covered right away.
+  if (isTop && !ourEmbed && adapter.linkVideoId) {
+    let hoverTimer = null, hoverId = null;
+    const want = (el) => {
+      if (!cfg.enabled || !cfg.prime || !canContinue()) return null;
+      const id = adapter.linkVideoId(el);
+      return id && id !== adapter.getVideoId() ? id : null;
+    };
+    const go = (id) => { const p = adapter.getPlayer(); if (p) getContinuer().preload(p, id); };
+    document.addEventListener("mouseover", (e) => {
+      const id = want(e.target);
+      if (id === hoverId) return;
+      clearTimeout(hoverTimer); hoverId = id;
+      if (id) hoverTimer = setTimeout(() => go(id), 250);
+    }, { capture: true, passive: true });
+    document.addEventListener("pointerdown", (e) => { const id = want(e.target); if (id) go(id); }, { capture: true, passive: true });
+  }
   window.__adshrinkTick = tick; // used by the test page
 })();

@@ -2,7 +2,7 @@
 
 **Your YouTube video keeps playing during ads.** The ad still plays, but tiny and muted in the corner, so it counts for the creator. Meanwhile your video carries on, with sound, from exactly where you were. When the ad ends, the real player takes over from the same spot. You never click anything.
 
-**Status:** v0.4.4, YouTube on the web. Measured on real YouTube (Dec 31, 2026):
+**Status:** v0.5.0, YouTube on the web. Measured on real YouTube (Dec 31, 2026):
 - The video was covered **24–42 ms** after a mid-roll ad started, on 3 of 3 ad breaks (one of the ads ran 14 minutes).
 - The handoff back was **0.014 s** off (v0.4.3).
 
@@ -13,7 +13,8 @@ See PROGRESS.md for the full log.
 2. It reads YouTube's own list of when ad breaks happen. Before each break, the twin quietly plays through that break, muted and at 16× speed. YouTube allows ads to be sped up, though not skipped. The break is then out of the twin's way before you ever reach it.
 3. When an ad starts on your player, the ad shrinks to the corner and mutes. The twin shows your video from your exact spot, with sound.
 4. When the ad ends, the real player (hidden and muted) lines up with the twin by briefly playing a little slower or faster. Then the sound crossfades over.
-5. If the twin can't help (no twin, a live stream it can't follow), it falls back to shrink + mute.
+5. **Opening another video:** when you hover a video's link (or press it), its twin starts loading right away. The new video's start-of-video ad is then covered almost at once (28 ms in the test, versus about 0.6 s without hovering).
+6. If the twin can't help (no twin, a live stream it can't follow), it falls back to shrink + mute.
 
 The ad you see is never skipped, sped up or blocked. It just plays small and muted. You can still click its **Skip** button yourself.
 

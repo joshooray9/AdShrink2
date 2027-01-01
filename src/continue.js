@@ -33,7 +33,7 @@
       f.allow = "autoplay; encrypted-media; picture-in-picture";
       f.setAttribute("aria-hidden", "true");
       f.tabIndex = -1;
-      f.src = this.adapter.twinUrl(videoId, t || 0);
+      f.src = this.adapter.twinUrl(videoId, t === null ? null : t || 0);
       this.host.appendChild(f);
       this.frame = f;
       this.covering = false;
@@ -136,7 +136,26 @@
         this.host = player;
         this.twin = new Twin(this.adapter, player);
       }
+      // Opened the video we loaded ahead of time (you hovered or pressed its link): use that twin.
+      if (this.twin.videoId !== videoId && this.spare && this.spare.videoId === videoId && this.spare.host === player && this.state === "idle") {
+        this.twin.destroy();
+        this.twin = this.spare; this.spare = null;
+        this.primedAt = 0;
+        this.log("using the twin loaded ahead of time for", videoId);
+      }
       if (this.state === "idle") this.twin.load(videoId, t);
+    }
+
+    // You're about to open another video (hovering or pressing its link): start loading its twin
+    // now, so a start-of-video ad is covered right away. At most one at a time, not while covering.
+    preload(player, videoId) {
+      if (!videoId || !player || this.state !== "idle") return;
+      if ((this.twin && this.twin.videoId === videoId) || (this.spare && this.spare.videoId === videoId)) return;
+      if (this.spareAt && now() - this.spareAt < 2000) return;
+      this.spareAt = now();
+      if (this.spare && this.spare.host !== player) { this.spare.destroy(); this.spare = null; }
+      if (!this.spare) this.spare = new Twin(this.adapter, player);
+      this.spare.load(videoId, null);
     }
     usable() { return this.twin && this.twin.frame && !this.twin.err; }
     place(r) { if (this.twin && r) this.twin.place(r); }
@@ -144,9 +163,9 @@
     // Getting the twin ready, while you watch (it stays hidden and silent the whole time):
     //  1. If YouTube has told us when this video's ad breaks are (it lists them ahead of time),
     //     take the twin through the NEXT break now, minutes before you reach it. YouTube won't let
-    //     anything skip or fast-forward ads, so the twin just sits through its copy, muted.
-    //     Once the twin has had that break, it won't get it again, so when YOUR ad starts there,
-    //     the twin can play your video straight through it.
+    //     anything skip ads, but it does let them play faster, so the twin plays its copy muted
+    //     at 16x. Once the twin has had that break, it won't get it again, so when YOUR ad starts
+    //     there, the twin can play your video straight through it.
     //  2. Otherwise, park the twin paused right where you are, every 15s, so that part is
     //     already buffered and it can start instantly.
     async prepare(t, cueInfo, getMainT) {

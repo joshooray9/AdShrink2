@@ -27,7 +27,7 @@ const p=document.getElementById('movie_player'),v=p.querySelector('video');
 window.log=[];const t0=0;const L=(m,x)=>log.push([m,Math.round(performance.now()-t0),x]);
 const nAds=TWIN?1:+(q.get('ads')||2),skippable=TWIN?true:q.get('skip')!=='0',midAt=+(q.get('mid')||20);
 let resumeAt=0,adN=0,skipBtn=null,inBreak=false;
-function startBreak(){if(q.get('nav')==='1')setTimeout(()=>{history.pushState({},'','/watch?v=other999&scenario=midroll&ads=1&skip=0');L('navigated')},2000);inBreak=true;resumeAt=(!TWIN&&SC==='preroll')?+(q.get('resume')||0):v.currentTime;L('break start',+resumeAt.toFixed(2));p.classList.add('ad-showing');adN=0;startAd();}
+function startBreak(){if(q.get('nav')==='1')setTimeout(()=>{history.pushState({},'','/watch?v=other999&scenario=midroll&ads=1&skip=0');L('navigated')},2000);inBreak=true;resumeAt=window._spaNav?0:(!TWIN&&SC==='preroll')?+(q.get('resume')||0):v.currentTime;window._spaNav=false;L('break start',+resumeAt.toFixed(2));p.classList.add('ad-showing');adN=0;startAd();}
 function startAd(){
   v.src='/ad.webm?ad='+(adN+1);v.play().catch(()=>{});L('ad'+(adN+1)+' start');
   clearTimeout(window._sk);skipBtn&&skipBtn.remove();skipBtn=null;
@@ -62,6 +62,10 @@ if(TWIN){
   else{v.src='/content.webm';v.addEventListener('loadedmetadata',()=>{v.currentTime=T;v.play().catch(()=>{})},{once:true});}
 }
 // resume=N: like a signed-in viewer, the video continues from N after the pre-roll (no t= in the link).
-else if(SC==='preroll'){setTimeout(()=>{resumeAt=+(q.get('resume')||0);startBreak();},800);}
+// spa=1: a link to another video. Clicking it changes videos without reloading the page (like
+// YouTube), and the new video starts with a pre-roll ad.
+if(!TWIN&&q.get('spa')==='1'){const a=document.createElement('a');a.id='spa';a.href='/watch?v=spa2';a.textContent='Next video';a.style.cssText='display:inline-block;padding:20px;font-size:20px';document.body.appendChild(a);
+  a.addEventListener('click',e=>{e.preventDefault();history.pushState({},'','/watch?v=spa2&scenario=midroll&mid=200');L('spa nav');setTimeout(()=>{window._spaNav=true;startBreak();},300);});}
+if(TWIN){}else if(SC==='preroll'){setTimeout(()=>{resumeAt=+(q.get('resume')||0);startBreak();},800);}
 else{v.src='/content.webm';v.play().catch(()=>{});}
 </script></body></html>

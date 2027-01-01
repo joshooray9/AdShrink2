@@ -125,9 +125,24 @@ SCENARIOS = {
     "embed-has-own-ad": ("scenario=midroll&ads=1&skip=0", 34),
     "navigate-during-ad": ("scenario=midroll&ads=1&skip=0&nav=1", 34),
     "speed-1.5x": ("scenario=midroll&ads=1&skip=0&rate=1.5", 28),
+    # Clicking another video (YouTube changes videos without reloading); it starts with a pre-roll.
+    "spa-preroll-hover": ("scenario=midroll&mid=200&ads=1&spa=1", 14),
+    "spa-preroll-click": ("scenario=midroll&mid=200&ads=1&spa=1", 14),
     # The twin hits its OWN ad break while it's on screen covering for you.
     "twin-break-while-covering": ("scenario=midroll&ads=1&skip=0", 34),
 }
+def _hover_then_click(pg):
+    # Like a person: move onto the next video's link, then click it a moment later.
+    pg.wait_for_timeout(3000)
+    pg.hover("#spa")
+    pg.wait_for_timeout(700)
+    pg.click("#spa")
+
+def _click_only(pg):
+    pg.wait_for_timeout(3000)
+    pg.click("#spa")
+
+ACTIONS = {"spa-preroll-hover": _hover_then_click, "spa-preroll-click": _click_only}
 VIDEO = {"noembed": "noembed", "embed-has-own-ad": "embedad", "twin-break-while-covering": "twinbreak"}
 SETTINGS = {}
 
@@ -152,6 +167,8 @@ def run(name, browser_ctx_factory):
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(f"https://www.youtube.com/watch?v={vid}&{q}")
     pg.evaluate(SAMPLER)
+    if name in ACTIONS:
+        ACTIONS[name](pg)
     pg.wait_for_timeout(secs * 1000)
     samples = pg.evaluate("window.samples"); log = pg.evaluate("window.log")
     pg.screenshot(path=f"/tmp/as2-{name}.png")
@@ -185,7 +202,7 @@ def main():
                 check("falls back: real video back with sound", r["end_view"] == "main" and r["end_audible"])
                 continue
             # Your rule: start-of-video ads may take up to 1s; every other ad must look seamless.
-            limit = 1000 if n.startswith("preroll") else 300
+            limit = 1000 if n.startswith("preroll") or n == "spa-preroll-click" else 300
             check(f"your video keeps going during the ad (< {limit}ms, got {r['cover_delay_ms']}ms)", r["cover_delay_ms"] is not None and r["cover_delay_ms"] < limit)
             hj = r["handoff_jump_s"]
             check(f"handoff jump under 0.25s (got {hj})", hj is not None and abs(hj) < 0.25)
