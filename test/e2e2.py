@@ -119,6 +119,8 @@ SCENARIOS = {
     "midroll": ("scenario=midroll&ads=2&skip=1", 44),
     "midroll-noskip": ("scenario=midroll&ads=1&skip=0", 34),
     "preroll": ("scenario=preroll&ads=1&skip=1", 14),
+    # Signed in: YouTube resumes at 5s after the pre-roll; the twin must start there, not at 0.
+    "preroll-resume": ("scenario=preroll&ads=1&skip=1&resume=5", 14),
     "noembed": ("scenario=midroll&ads=1&skip=1", 32),
     "embed-has-own-ad": ("scenario=midroll&ads=1&skip=0", 34),
     "navigate-during-ad": ("scenario=midroll&ads=1&skip=0&nav=1", 34),
@@ -183,7 +185,7 @@ def main():
                 check("falls back: real video back with sound", r["end_view"] == "main" and r["end_audible"])
                 continue
             # Your rule: start-of-video ads may take up to 1s; every other ad must look seamless.
-            limit = 1000 if n == "preroll" else 300
+            limit = 1000 if n.startswith("preroll") else 300
             check(f"your video keeps going during the ad (< {limit}ms, got {r['cover_delay_ms']}ms)", r["cover_delay_ms"] is not None and r["cover_delay_ms"] < limit)
             hj = r["handoff_jump_s"]
             check(f"handoff jump under 0.25s (got {hj})", hj is not None and abs(hj) < 0.25)

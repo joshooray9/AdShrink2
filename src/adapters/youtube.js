@@ -48,7 +48,14 @@
       } catch (e) { return null; }
     },
     // Where the video should start if an ad plays before it (the &t= in a shared link).
-    getStartTime: () => {
+    getStartTime: (doc) => {
+      try {
+        // YouTube's own start point first: signed in, it resumes where you left off (e.g. 11:41)
+        // even with no t= in the link, so the twin must start there too.
+        const info = youtube.getAdCues(doc);
+        const id = new URL(location.href).searchParams.get("v");
+        if (info && info.id && info.id === id && typeof info.startAt === "number" && info.startAt >= 0) return info.startAt;
+      } catch (e) {}
       try {
         const t = new URL(location.href).searchParams.get("t") || "0";
         const m = t.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
