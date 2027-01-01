@@ -29,6 +29,30 @@
     } catch (e) {}
     return { id: id || null, cues: list, start: hasStart, startAt };
   }
+  // Inside AdShrink2's hidden twin only: while the twin sits through its OWN ad (played muted at
+  // 16x so it's out of the way fast), ask for the lowest quality, so the ad downloads fast enough
+  // to really play at 16x. (Nobody sees the twin's ad.) Normal quality comes back when it ends,
+  // and the twin always jumps to your spot before it's shown, so it fetches your video fresh.
+  if (window.name === "adshrink-twin" && window.top !== window) {
+    let low = false;
+    const check = () => {
+      const p = document.getElementById("movie_player");
+      if (!p || typeof p.setPlaybackQualityRange !== "function") return;
+      const ad = p.classList.contains("ad-showing") || p.classList.contains("ad-interrupting");
+      try {
+        if (ad && !low) { p.setPlaybackQualityRange("tiny", "tiny"); low = true; }
+        else if (!ad && low) { p.setPlaybackQualityRange("auto", "auto"); low = false; }
+      } catch (e) {}
+    };
+    let watched = null;
+    const mo = new MutationObserver(check);
+    setInterval(() => {
+      const p = document.getElementById("movie_player");
+      if (p && p !== watched) { mo.disconnect(); mo.observe(p, { attributes: true, attributeFilter: ["class"] }); watched = p; }
+      check();
+    }, 250);
+  }
+
   document.addEventListener("adshrink:getcues", () => {
     try { document.documentElement.dataset.adshrinkCues = JSON.stringify(cues()); } catch (e) {}
   });
