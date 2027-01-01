@@ -67,3 +67,4 @@ per video request unless noted). Real-YouTube numbers still need a test on your 
 - 06:48 Check: 30 more minutes of video (2:57 → 34:34, past 5 scheduled ad-break spots) with no mid-video ads served and no problems.
 - 07:22 Fresh start-of-video test: a ~60 s ad break was covered in **7.4 s** (the 3rd copy won; the first twin was stuck in its own ads). The handoff landed **0.011 s** off.
 - 07:53 Check: 31 more minutes of video played (1:55 → 33:46) with no mid-video ads and no problems.
+- 08:25 Fresh start-of-video test: covered in **6.3 s** (the 2nd copy won). The break is a 15 s ad followed by a 7-minute ad, and your video is playing through it (at 2:05 when checked). I'll read the handoff next check.
