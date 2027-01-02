@@ -87,3 +87,4 @@ per video request unless noted). Real-YouTube numbers still need a test on your 
 - 18:54 Real YouTube, v0.7.3, non-music video: a start-of-video ad was covered in **5.0 s** (its own ad took 2.2 s of that), and the **handoff landed 0.012 s** off. The twin played without a freeze. Then I played past the first mid-video break (6:42). YouTube didn't serve it, most likely because an ad had just played. No ad-block warning.
 - 19:21 Tried for a mid-video ad: I played through the break YouTube lists at 12:36 on the same video, 26 minutes after the last ad. YouTube didn't serve it. No ad-block warning.
 - 19:48 Real YouTube, v0.7.3: a start-of-video ad was covered in **4.5 s** (the 2nd copy won; its own ad was 1.9 s of that). The twin played without a freeze, and the **handoff landed 0.014 s** off. No ad-block warning.
+- 20:10 End of the 5-hour session. Latest version: **v0.7.3**.
