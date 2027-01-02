@@ -72,6 +72,9 @@
         if (this.mutedForAd || (this.vol > 0 && v.muted)) { this.mutedForAd = false; v.volume = this.vol == null ? 1 : this.vol; v.muted = this.vol === 0; }
         if (this.frozen && !v.paused && v.readyState >= 3) this.freeze(false);
         if (!this.frozen && now() - (this.snapAt || 0) > 250) this.snapshot(v);
+        // YouTube's player in the twin can pause itself (seen on real YouTube: it froze for 10 s
+        // while covering). Unless you paused, keep it playing.
+        if (v.paused && !v.ended && !this.held) this.play();
         return;
       }
       this.freeze(false);
@@ -262,7 +265,7 @@
       const tw = this.twin;
       if (this.state !== "covering") return false; // the ad already ended
       if (!tw.ready) { this.log("twin not ready"); this.abort(); return false; }
-      tw.covering = true;
+      tw.covering = true; tw.held = false;
       if (!viewer.live) tw.seek(t);
       tw.setRate(viewer.rate || 1);
       tw.setVolume(viewer.muted ? 0 : viewer.volume);
@@ -302,6 +305,7 @@
     mirrorPause(paused) {
       if (this.state !== "covering" || !this.usable()) return;
       this.userPaused = paused;
+      this.twin.held = paused;
       paused ? this.twin.pause() : this.twin.play();
     }
 

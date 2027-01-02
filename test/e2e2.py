@@ -142,6 +142,7 @@ SCENARIOS = {
     "twin-break-at-spot": ("scenario=midroll&ads=1&skip=0", 34),
     # The twin hits its OWN ad break while it's on screen covering for you.
     "twin-break-while-covering": ("scenario=midroll&ads=1&skip=0", 34),
+    "twin-pauses-while-covering": ("scenario=midroll&ads=1&skip=0", 34),
 }
 def _hover_then_click(pg):
     # Like a person: move onto the next video's link, then click it a moment later.
@@ -155,7 +156,7 @@ def _click_only(pg):
     pg.click("#spa")
 
 ACTIONS = {"spa-preroll-hover": _hover_then_click, "spa-preroll-click": _click_only}
-VIDEO = {"twin-break-at-spot": "latebreak", "preroll-twin-long-ad": "longad", "noembed": "noembed", "embed-has-own-ad": "embedad", "twin-break-while-covering": "twinbreak"}
+VIDEO = {"twin-break-at-spot": "latebreak", "preroll-twin-long-ad": "longad", "noembed": "noembed", "embed-has-own-ad": "embedad", "twin-break-while-covering": "twinbreak", "twin-pauses-while-covering": "twinpause"}
 SETTINGS = {}
 
 def extension_id(path):

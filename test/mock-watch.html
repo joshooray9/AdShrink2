@@ -57,6 +57,8 @@ v.addEventListener('timeupdate',()=>{if(!inBreak&&!midDone&&SC!=='preroll'&&v.cu
 let lateDone=false;
 v.addEventListener('timeupdate',()=>{if(TWIN&&q.get('v')==='latebreak'&&!inBreak&&!lateDone&&v.dataset.adshrinkCover==='1'&&v.src.includes('content')){lateDone=true;startBreak();}});
 if(TWIN&&q.get('v')==='latebreak')midDone=true;
+// v=twinpause: the twin's own player pauses itself once, 2s into covering (seen on real YouTube: the twin froze).
+let tpDone=false;v.addEventListener('timeupdate',()=>{if(TWIN&&q.get('v')==='twinpause'&&!tpDone&&v.dataset.adshrinkCover==='1'&&v.src.includes('content')){tpDone=true;setTimeout(()=>{v.pause();L('twin paused itself')},2000);}});
 // v=twinbreak: the twin has a second ad break 4s after the first, which it hits while covering.
 let mid2Done=false;
 v.addEventListener('timeupdate',()=>{if(TWIN&&q.get('v')==='twinbreak'&&!inBreak&&!mid2Done&&v.src.includes('content')&&v.currentTime>=midAt+4){mid2Done=true;startBreak();}});
